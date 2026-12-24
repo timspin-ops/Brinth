@@ -1,0 +1,217 @@
+name: Deploy to TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      marketing_version:
+        description: "Marketing version (CFBundleShortVersionString)"
+        required: false
+        default: "1.0.0"
+      bundle_id:
+        description: "Bundle Identifier (defaults to com.timspinops.brinth)"
+        required: false
+        default: "com.timspinops.brinth"
+      runner:
+        description: "GitHub macOS Runner"
+        required: false
+        default: "macos-latest"
+        type: choice
+        options:
+          - macos-latest
+          - macos-15-intel
+          - macos-15
+          - macos-26
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: testflight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project & select Xcode 26+
+        run: |
+          set -euo pipefail
+          xcodegen generate
+
+          python3 - "$RUNNER_TEMP/selected_xcode.txt" <<'PY'
+          import glob, os, re, subprocess, sys
+          out_path = sys.argv[1]
+
+          def run_cmd(cmd, env=None, timeout=120):
+              return subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
+
+          default_res = run_cmd(["xcode-select", "-p"], timeout=15)
+          default_dev = default_res.stdout.strip() if default_res.returncode == 0 else ""
+          default_real = os.path.realpath(default_dev) if default_dev and os.path.isdir(default_dev) else ""
+
+          raw_paths = []
+          if default_real:
+              raw_paths.append(default_dev)
+          raw_paths.extend(sorted(glob.glob("/Applications/Xcode*.app/Contents/Developer")))
+
+          seen_real = set()
+          candidates = []
+          for p in raw_paths:
+              if not os.path.isdir(p):
+                  continue
+              rp = os.path.realpath(p)
+              if rp in seen_real:
+                  continue
+              seen_real.add(rp)
+              env = os.environ.copy()
+              env["DEVELOPER_DIR"] = p
+              ver_res = run_cmd(["xcodebuild", "-version"], env=env, timeout=30)
+              m = re.search(r"Xcode\s+(\d+)\.(\d+)(?:\.(\d+))?", ver_res.stdout or "")
+              if not m:
+                  continue
+              ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+              if ver[0] < 26:
+                  continue
+              candidates.append({"path": p, "real": rp, "is_default": rp == default_real, "ver": ver})
+
+          if not candidates:
+              print("No Xcode 26+ found; falling back to default Xcode.")
+              with open(out_path, "w", encoding="utf-8") as f:
+                  f.write(f"{default_dev}\nREADY\n")
+              sys.exit(0)
+
+          ordered = sorted(candidates, key=lambda c: (c["ver"], 1 if c["is_default"] else 0), reverse=True)
+          ready_choice = None
+          for c in ordered:
+              env = os.environ.copy()
+              env["DEVELOPER_DIR"] = c["path"]
+              try:
+                  dest_res = run_cmd(
+                      ["xcodebuild", "-project", "Brinth.xcodeproj", "-scheme", "Brinth", "-showdestinations"],
+                      env=env, timeout=120
+                  )
+                  is_ready = any(
+                      ("platform:iOS" in line and "platform:iOS Simulator" not in line and "Any iOS Device" in line and "error:" not in line)
+                      for line in (dest_res.stdout or "").splitlines()
+                  )
+              except Exception:
+                  is_ready = False
+              if is_ready and ready_choice is None:
+                  ready_choice = c
+
+          chosen = ready_choice if ready_choice is not None else ordered[0]
+          status = "READY" if ready_choice is not None else "NEEDS_DOWNLOAD"
+          with open(out_path, "w", encoding="utf-8") as f:
+              f.write(f"{chosen['path']}\n{status}\n")
+          PY
+
+          SELECTED_DEV="$(sed -n '1p' "$RUNNER_TEMP/selected_xcode.txt")"
+          XCODE_IOS_STATUS="$(sed -n '2p' "$RUNNER_TEMP/selected_xcode.txt")"
+          CURRENT_DEV="$(xcode-select -p || true)"
+          if [ -n "$SELECTED_DEV" ] && [ "$SELECTED_DEV" != "$CURRENT_DEV" ]; then
+            sudo xcode-select -s "$SELECTED_DEV"
+          fi
+          if [ "$XCODE_IOS_STATUS" = "NEEDS_DOWNLOAD" ]; then
+            xcodebuild -downloadPlatform iOS
+          fi
+          xcodebuild -version
+
+      - name: Prepare App Store Connect API key & ExportOptions.plist
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || secrets.DEVELOPMENT_TEAM }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 || secrets.APP_STORE_CONNECT_API_KEY_P8 || secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          APPLE_TEAM_ID_CLEAN="$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')"
+          ASC_KEY_ID_CLEAN="$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')"
+          ASC_ISSUER_ID_CLEAN="$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')"
+          missing=()
+          [ -z "$APPLE_TEAM_ID_CLEAN" ] && missing+=("APPLE_TEAM_ID")
+          [ -z "$ASC_KEY_ID_CLEAN" ] && missing+=("ASC_KEY_ID")
+          [ -z "$ASC_ISSUER_ID_CLEAN" ] && missing+=("ASC_ISSUER_ID")
+          [ -z "$ASC_KEY_P8_BASE64" ] && missing+=("ASC_KEY_P8_BASE64")
+          if [ ${#missing[@]} -ne 0 ]; then
+            echo "::error::Missing required App Store Connect secrets: ${missing[*]}"
+            exit 1
+          fi
+
+          ASC_DIR="$RUNNER_TEMP/asc"
+          mkdir -p "$ASC_DIR"
+          ASC_KEY_PATH="$ASC_DIR/AuthKey_${ASC_KEY_ID_CLEAN}.p8"
+
+          if printf '%s' "$ASC_KEY_P8_BASE64" | grep -q "BEGIN PRIVATE KEY"; then
+            printf '%s\n' "$ASC_KEY_P8_BASE64" > "$ASC_KEY_PATH"
+          else
+            printf '%s' "$ASC_KEY_P8_BASE64" | tr -d '[:space:]' | base64 --decode > "$ASC_KEY_PATH"
+          fi
+          chmod 600 "$ASC_KEY_PATH"
+
+          python3 - "$ASC_DIR/ExportOptions.plist" "$APPLE_TEAM_ID_CLEAN" <<'PY'
+          import plistlib, sys
+          plist_path, team_id = sys.argv[1], sys.argv[2]
+          data = {
+              "method": "app-store-connect",
+              "destination": "upload",
+              "signingStyle": "automatic",
+              "teamID": team_id,
+              "uploadSymbols": True,
+              "manageAppVersionAndBuildNumber": False,
+          }
+          with open(plist_path, "wb") as f:
+              plistlib.dump(data, f)
+          PY
+
+          {
+            echo "APPLE_TEAM_ID_CLEAN=$APPLE_TEAM_ID_CLEAN"
+            echo "ASC_KEY_ID_CLEAN=$ASC_KEY_ID_CLEAN"
+            echo "ASC_ISSUER_ID_CLEAN=$ASC_ISSUER_ID_CLEAN"
+            echo "ASC_KEY_PATH=$ASC_KEY_PATH"
+          } >> "$GITHUB_ENV"
+
+      - name: Archive Brinth
+        env:
+          MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.0' }}
+          BUNDLE_ID: ${{ inputs.bundle_id || secrets.APP_BUNDLE_ID || vars.APP_BUNDLE_ID || 'com.timspinops.brinth' }}
+        run: |
+          set -euo pipefail
+          BUILD_NUMBER="$(date -u +%Y%m%d%H%M)"
+          echo "Archiving Brinth $MARKETING_VERSION ($BUILD_NUMBER) for $BUNDLE_ID"
+          xcodebuild archive \
+            -project Brinth.xcodeproj \
+            -scheme Brinth \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Brinth.xcarchive" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID_CLEAN" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+
+      - name: Export & Upload to TestFlight
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/export"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Brinth.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/asc/ExportOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID_CLEAN" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID_CLEAN"
+
+      - name: Clean up temporary API key files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

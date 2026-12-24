@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "world_cedar.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

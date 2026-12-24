@@ -1,0 +1,173 @@
+import SwiftUI
+
+struct StillnessTimerView: View {
+    @EnvironmentObject private var store: SanctuaryStore
+    @State private var selectedMinutes = 10
+    @State private var isRunning = false
+    @State private var remainingSeconds = 600
+    @State private var timer: Timer?
+    @State private var audio = AmbientAudioEngine()
+
+    private let options = [1, 3, 5, 10, 15, 20, 30, 45, 60]
+
+    var progress: Double {
+        let total = Double(selectedMinutes * 60)
+        guard total > 0 else { return 0 }
+        return 1.0 - (Double(remainingSeconds) / total)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Stillness")
+                        .font(BrinthTheme.serif(30, weight: .regular))
+                        .foregroundStyle(BrinthTheme.inkPrimary)
+                    Text("Unstructured quiet time")
+                        .font(BrinthTheme.sans(12, weight: .medium))
+                        .tracking(1.0)
+                        .textCase(.uppercase)
+                        .foregroundStyle(BrinthTheme.inkSecondary)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 16)
+
+            Spacer()
+
+            ZStack {
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 2)
+                    .frame(width: 248, height: 248)
+
+                Circle()
+                    .trim(from: 0, to: isRunning ? progress : 1.0)
+                    .stroke(
+                        store.selectedWorld.accentColor.opacity(isRunning ? 0.85 : 0.30),
+                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 248, height: 248)
+                    .animation(.linear(duration: 0.4), value: progress)
+
+                VStack(spacing: 8) {
+                    Text(formatTime(isRunning ? remainingSeconds : selectedMinutes * 60))
+                        .font(BrinthTheme.serif(52, weight: .light))
+                        .monospacedDigit()
+                        .foregroundStyle(BrinthTheme.inkPrimary)
+
+                    HStack(spacing: 6) {
+                        Image(systemName: store.selectedSoundscape.systemImage)
+                            .font(.system(size: 12))
+                        Text(store.selectedSoundscape.name)
+                            .font(BrinthTheme.sans(12, weight: .medium))
+                    }
+                    .foregroundStyle(BrinthTheme.inkSecondary)
+                }
+            }
+            .glassCard(cornerRadius: 140, tint: store.selectedWorld.accentColor, strokeOpacity: 0.16)
+
+            Spacer()
+
+            if !isRunning {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(options, id: \.self) { mins in
+                            let selected = selectedMinutes == mins
+                            Button {
+                                selectedMinutes = mins
+                                remainingSeconds = mins * 60
+                            } label: {
+                                Text("\(mins)m")
+                                    .font(BrinthTheme.sans(14, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(selected ? BrinthTheme.inkPrimary : BrinthTheme.inkSecondary)
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 12)
+                                    .glassCard(
+                                        cornerRadius: 16,
+                                        tint: selected ? store.selectedWorld.accentColor : .clear,
+                                        strokeOpacity: selected ? 0.45 : 0.16
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                }
+                .padding(.bottom, 16)
+            }
+
+            Button {
+                toggleTimer()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: isRunning ? "stop.fill" : "play.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(isRunning ? "End Quiet Time" : "Begin Stillness")
+                        .font(BrinthTheme.sans(16, weight: .semibold))
+                }
+                .foregroundStyle(Color(red: 0.04, green: 0.07, blue: 0.09))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .background {
+                    Capsule(style: .continuous)
+                        .fill(store.selectedWorld.accentColor.opacity(0.92))
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 96)
+        }
+        .onDisappear {
+            if isRunning {
+                stopTimer(save: false)
+            }
+        }
+    }
+
+    private func toggleTimer() {
+        if isRunning {
+            stopTimer(save: true)
+        } else {
+            remainingSeconds = selectedMinutes * 60
+            isRunning = true
+            audio.setSoundscape(store.selectedSoundscape)
+            timer?.invalidate()
+            timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+                Task { @MainActor in
+                    if remainingSeconds > 1 {
+                        remainingSeconds -= 1
+                    } else {
+                        remainingSeconds = 0
+                        stopTimer(save: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func stopTimer(save: Bool) {
+        timer?.invalidate()
+        timer = nil
+        let elapsed = (selectedMinutes * 60) - remainingSeconds
+        isRunning = false
+        audio.pauseEngine()
+        if save && elapsed >= 15 {
+            store.addEntry(JournalEntry(
+                ritualName: "Stillness Timer",
+                worldID: store.selectedWorld.rawValue,
+                soundscapeID: store.selectedSoundscape.rawValue,
+                durationSeconds: elapsed,
+                cyclesCompleted: 1,
+                mood: .rested
+            ))
+        }
+    }
+
+    private func formatTime(_ secs: Int) -> String {
+        let m = secs / 60
+        let s = secs % 60
+        return String(format: "%d:%02d", m, s)
+    }
+}

@@ -1,0 +1,22 @@
+# Xcode
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+*.xcarchive
+*.ipa
+*.dSYM.zip
+
+# Secrets & Certificates
+*.p8
+*.p12
+*.cer
+*.key
+*.certSigningRequest
+*.mobileprovision
+*_BASE64.txt
+
+# OS
+.DS_Store
+Thumbs.db
