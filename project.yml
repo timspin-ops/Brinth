@@ -32,6 +32,7 @@ targets:
       base:
         PRODUCT_NAME: Brinth
         PRODUCT_BUNDLE_IDENTIFIER: com.timspinops.brinth
+        TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: Brinth/Resources/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
