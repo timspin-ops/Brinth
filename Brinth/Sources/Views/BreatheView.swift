@@ -49,7 +49,7 @@ struct BreatheView: View {
 
             Spacer(minLength: 10)
 
-            // Centerpiece living orb
+            // Centerpiece living orb (tap or ripple to interact)
             LivingBreathOrb(
                 scale: controller.isRunning ? controller.orbScale : 0.78,
                 phaseLabel: controller.isRunning ? controller.currentPhase.label : store.selectedRitual.name,
@@ -58,11 +58,9 @@ struct BreatheView: View {
                     : store.selectedRitual.cadenceLabel,
                 isRunning: controller.isRunning,
                 phaseProgress: controller.phaseProgress,
+                cycleCount: controller.completedCycles,
                 world: store.selectedWorld
             )
-            .onTapGesture {
-                toggleSession()
-            }
 
             if controller.isRunning {
                 Text("Cycle \(controller.completedCycles + 1) · \(controller.activeRitual.name)")
