@@ -14,11 +14,11 @@ on:
       runner:
         description: "GitHub macOS Runner"
         required: false
-        default: "macos-latest"
+        default: "macos-15-intel"
         type: choice
         options:
-          - macos-latest
           - macos-15-intel
+          - macos-latest
           - macos-15
           - macos-26
   push:
