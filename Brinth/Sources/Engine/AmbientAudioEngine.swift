@@ -13,6 +13,15 @@ final class AmbientAudioEngine {
     private var isRunning = false
     private var breathIntensity: Float = 0.6
 
+    // Auralite-style sound-guided breath cues (pitch swell + transition chime!)
+    private var guidePitchFactor: Double = 1.0
+    private var targetPitchFactor: Double = 1.0
+    private var chimeEnv: Float = 0.0
+    private var chimePhase: Double = 0.0
+    private var chimeFreq: Double = 392.0 // G4 default
+    private var guideTonePhase: Double = 0.0
+    private var guideTonePhase2: Double = 0.0
+
     // DSP state (accessed on render thread)
     private var sampleRate: Double = 44100.0
     private var timePhase: Double = 0.0
@@ -37,7 +46,7 @@ final class AmbientAudioEngine {
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try session.setActive(true, options: [])
         } catch {
-            // Audio session may fail in simulator or restricted states; fail silently.
+            // Safe silent fallback
         }
     }
 
@@ -60,6 +69,32 @@ final class AmbientAudioEngine {
 
     func setBreathIntensity(_ intensity: Float) {
         breathIntensity = max(0.0, min(1.0, intensity))
+        // Smooth harmonic lift as lungs fill, gentle descent on exhale
+        targetPitchFactor = 0.90 + Double(breathIntensity) * 0.28
+    }
+
+    /// Triggers a gentle resonant glass chime & pitch target on every breath phase change
+    /// so users can breathe with their eyes completely closed.
+    func triggerPhaseCue(_ phase: BreathPhaseKind) {
+        switch phase {
+        case .inhale:
+            chimeFreq = 392.00 // G4 — warm upward invitation
+            chimeEnv = 0.26
+            targetPitchFactor = 1.18
+        case .topUp:
+            chimeFreq = 493.88 // B4 — gentle lift
+            chimeEnv = 0.16
+            targetPitchFactor = 1.25
+        case .hold, .rest:
+            chimeFreq = 587.33 // D5 — luminous calm suspension
+            chimeEnv = 0.18
+            targetPitchFactor = 1.12
+        case .exhale:
+            chimeFreq = 293.66 // D4 — soft grounded release
+            chimeEnv = 0.24
+            targetPitchFactor = 0.90
+        }
+        chimePhase = 0.0
     }
 
     func stop() {
@@ -89,7 +124,7 @@ final class AmbientAudioEngine {
         switch soundscape {
         case .ocean: return 0.72
         case .rain: return 0.62
-        case .drone: return 0.54
+        case .drone: return 0.56
         case .silence: return 0.0
         }
     }
@@ -121,6 +156,7 @@ final class AmbientAudioEngine {
 
             for frame in 0..<Int(frameCount) {
                 self.currentGain += (target - self.currentGain) * 0.0005
+                self.guidePitchFactor += (self.targetPitchFactor - self.guidePitchFactor) * 0.00008
                 let g = self.currentGain
 
                 if g < 0.0001 {
@@ -134,27 +170,39 @@ final class AmbientAudioEngine {
                 var sampleL: Float = 0
                 var sampleR: Float = 0
 
+                // Subtle breath-guided harmonic shimmer (gives clear rise/hold/fall audio cue!)
+                let baseFreq = 196.0 * self.guidePitchFactor
+                self.guideTonePhase += 2.0 * .pi * baseFreq * invSR
+                self.guideTonePhase2 += 2.0 * .pi * (baseFreq * 1.5) * invSR
+                let guidePulse = Float(sin(self.guideTonePhase) * 0.14 + sin(self.guideTonePhase2) * 0.06) * (0.35 + 0.65 * breath)
+
+                // Soft singing-bowl transition chime on phase boundaries
+                var chime: Float = 0
+                if self.chimeEnv > 0.0008 {
+                    self.chimePhase += 2.0 * .pi * self.chimeFreq * invSR
+                    chime = Float(sin(self.chimePhase) + 0.25 * sin(self.chimePhase * 2.0)) * self.chimeEnv
+                    self.chimeEnv *= 0.99988
+                }
+
                 switch mode {
                 case .ocean:
-                    // Blend brown swell + airy foam so it reads clearly on iPhone speakers
                     self.brown = (self.brown + (0.032 * white)) / 1.032
-                    let wave = 0.42 + 0.58 * Float(sin(self.timePhase * 2.0 * .pi * 0.12))
-                    let breathMod = 0.72 + 0.28 * breath
-                    let surfBody = self.brown * 4.5
-                    let surfFoam = white * 0.18 * (wave * wave)
+                    let wave = 0.35 + 0.65 * breath // tide literally breathes with you!
+                    let surfBody = self.brown * 4.2
+                    let surfFoam = white * 0.20 * (wave * wave)
                     let raw = surfBody + surfFoam
-                    let cutoff: Float = 0.12 + 0.18 * wave
+                    let cutoff: Float = 0.09 + 0.24 * wave
                     self.lpState += cutoff * (raw - self.lpState)
                     self.lpStateR += (cutoff * 0.92) * ((raw * 0.96 + surfFoam * 0.12) - self.lpStateR)
-                    sampleL = self.lpState * wave * breathMod
-                    sampleR = self.lpStateR * wave * breathMod
+                    sampleL = self.lpState * wave + guidePulse + chime
+                    sampleR = self.lpStateR * wave + guidePulse + chime
 
                 case .rain:
                     self.pink0 = 0.997 * self.pink0 + white * 0.045
                     self.pink1 = 0.985 * self.pink1 + white * 0.055
                     self.pink2 = 0.950 * self.pink2 + white * 0.075
-                    let pink = (self.pink0 + self.pink1 + self.pink2 + white * 0.06) * 1.55
-                    self.lpState += 0.34 * (pink - self.lpState)
+                    let pink = (self.pink0 + self.pink1 + self.pink2 + white * 0.06) * 1.50
+                    self.lpState += (0.20 + 0.22 * breath) * (pink - self.lpState)
 
                     if self.dropEnv < 0.001 && self.nextUnitRandom() > 0.99985 {
                         self.dropEnv = 0.16 + Float(self.nextUnitRandom()) * 0.16
@@ -167,21 +215,19 @@ final class AmbientAudioEngine {
                         drop = Float(sin(self.dropPhase)) * self.dropEnv
                         self.dropEnv *= 0.9985
                     }
-                    sampleL = self.lpState * 0.78 + drop * 0.50
-                    sampleR = self.lpState * 0.74 + drop * 0.38
+                    let rainMod = 0.58 + 0.42 * breath
+                    sampleL = (self.lpState * 0.72 * rainMod) + drop * 0.45 + guidePulse + chime
+                    sampleR = (self.lpState * 0.68 * rainMod) + drop * 0.35 + guidePulse + chime
 
                 case .drone:
-                    // Warm mid-range Lydian chord (G3, D4, A4, C#5) that translates beautifully on phone speakers
                     let t = self.timePhase
-                    let swell = 0.68 + 0.32 * Float(sin(t * 2.0 * .pi * 0.09))
-                    let breathMod = 0.74 + 0.26 * breath
-                    let s1 = sin(2.0 * .pi * 196.00 * t) * 0.34
-                    let s2 = sin(2.0 * .pi * 293.66 * t + 0.4) * 0.28
-                    let s3 = sin(2.0 * .pi * 440.00 * t + 1.1) * 0.18
-                    let s4 = sin(2.0 * .pi * 554.37 * t + 2.0) * 0.10
-                    let sDetune = sin(2.0 * .pi * 294.25 * t) * 0.14
-                    sampleL = Float(s1 + s2 + s3 + s4 + sDetune) * swell * breathMod
-                    sampleR = Float(s1 + s2 * 0.95 + s3 * 1.05 + s4 * 0.92 + sin(2.0 * .pi * 196.55 * t) * 0.16) * swell * breathMod
+                    let swell = 0.45 + 0.55 * breath
+                    let s1 = sin(2.0 * .pi * 196.00 * self.guidePitchFactor * t) * 0.30
+                    let s2 = sin(2.0 * .pi * 293.66 * self.guidePitchFactor * t + 0.4) * 0.24
+                    let s3 = sin(2.0 * .pi * 440.00 * t + 1.1) * 0.14
+                    let sDetune = sin(2.0 * .pi * 294.20 * self.guidePitchFactor * t) * 0.12
+                    sampleL = Float(s1 + s2 + s3 + sDetune) * swell + chime
+                    sampleR = Float(s1 + s2 * 0.95 + s3 * 1.08 + sin(2.0 * .pi * 196.55 * self.guidePitchFactor * t) * 0.14) * swell + chime
 
                 case .silence:
                     sampleL = 0

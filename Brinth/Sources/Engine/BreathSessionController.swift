@@ -56,6 +56,7 @@ final class BreathSessionController: ObservableObject {
         lastTick = Date()
 
         audio.setSoundscape(soundscape)
+        audio.triggerPhaseCue(first.kind)
         haptics.playPhaseCue(first.kind, duration: first.duration)
 
         timer?.invalidate()
@@ -115,6 +116,7 @@ final class BreathSessionController: ObservableObject {
             let next = phases[phaseIndex]
             currentPhase = next.kind
             phaseDuration = next.duration
+            audio.triggerPhaseCue(next.kind)
             haptics.playPhaseCue(next.kind, duration: next.duration)
         }
 
