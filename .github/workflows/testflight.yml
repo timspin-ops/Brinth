@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       marketing_version:
-        description: "Marketing version (CFBundleShortVersionString)"
+        description: "Optional override (leave blank to use MARKETING_VERSION from project.yml)"
         required: false
-        default: "1.0.0"
+        default: ""
       bundle_id:
         description: "Bundle Identifier (defaults to com.timspinops.brinth)"
         required: false
@@ -178,10 +178,15 @@ jobs:
 
       - name: Archive Brinth
         env:
-          MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.0' }}
+          MARKETING_VERSION_INPUT: ${{ inputs.marketing_version }}
           BUNDLE_ID: ${{ inputs.bundle_id || secrets.APP_BUNDLE_ID || vars.APP_BUNDLE_ID || 'com.timspinops.brinth' }}
         run: |
           set -euo pipefail
+          if [ -n "${MARKETING_VERSION_INPUT:-}" ]; then
+            MARKETING_VERSION="$MARKETING_VERSION_INPUT"
+          else
+            MARKETING_VERSION="$(python3 -c 'import re; m = re.search(r"MARKETING_VERSION:\s*\"([^\"]+)\"", open("project.yml").read()); print(m.group(1) if m else "1.0.0")')"
+          fi
           BUILD_NUMBER="$(date -u +%Y%m%d%H%M)"
           echo "Archiving Brinth $MARKETING_VERSION ($BUILD_NUMBER) for $BUNDLE_ID"
           xcodebuild archive \
