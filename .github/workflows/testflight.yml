@@ -22,6 +22,11 @@ on:
           - macos-15
           - macos-26
   push:
+    branches:
+      - main
+    paths-ignore:
+      - "README.md"
+      - "LAUNCH_KIT.md"
     tags:
       - "v*"
 
