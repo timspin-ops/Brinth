@@ -5,12 +5,13 @@ final class AmbientAudioEngine {
     private let engine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
     private let queue = DispatchQueue(label: "com.timspinops.brinth.audio")
+    private var pendingPauseWorkItem: DispatchWorkItem?
 
     private var activeSoundscape: Soundscape = .silence
     private var targetGain: Float = 0.0
     private var currentGain: Float = 0.0
     private var isRunning = false
-    private var breathIntensity: Float = 0.5
+    private var breathIntensity: Float = 0.6
 
     // DSP state (accessed on render thread)
     private var sampleRate: Double = 44100.0
@@ -20,6 +21,7 @@ final class AmbientAudioEngine {
     private var pink2: Float = 0
     private var brown: Float = 0
     private var lpState: Float = 0
+    private var lpStateR: Float = 0
     private var dropEnv: Float = 0
     private var dropPhase: Double = 0
     private var dropFreq: Double = 900
@@ -35,17 +37,21 @@ final class AmbientAudioEngine {
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try session.setActive(true, options: [])
         } catch {
-            // Audio session may fail in simulators or restricted environments; stay silent safely.
+            // Audio session may fail in simulator or restricted states; fail silently.
         }
     }
 
     func setSoundscape(_ soundscape: Soundscape) {
         queue.async { [weak self] in
             guard let self else { return }
+            self.pendingPauseWorkItem?.cancel()
+            self.pendingPauseWorkItem = nil
+
             self.activeSoundscape = soundscape
             if soundscape == .silence {
                 self.targetGain = 0.0
             } else {
+                self.configureSession()
                 self.startIfNeeded()
                 self.targetGain = self.baseGain(for: soundscape)
             }
@@ -67,20 +73,23 @@ final class AmbientAudioEngine {
         queue.async { [weak self] in
             guard let self else { return }
             self.targetGain = 0.0
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            self.pendingPauseWorkItem?.cancel()
+            let item = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 if self.targetGain <= 0.001 && self.engine.isRunning {
                     self.engine.pause()
                 }
             }
+            self.pendingPauseWorkItem = item
+            self.queue.asyncAfter(deadline: .now() + 0.55, execute: item)
         }
     }
 
     private func baseGain(for soundscape: Soundscape) -> Float {
         switch soundscape {
-        case .ocean: return 0.28
-        case .rain: return 0.24
-        case .drone: return 0.20
+        case .ocean: return 0.72
+        case .rain: return 0.62
+        case .drone: return 0.54
         case .silence: return 0.0
         }
     }
@@ -93,10 +102,11 @@ final class AmbientAudioEngine {
             return
         }
 
-        let format = engine.outputNode.inputFormat(forBus: 0)
-        sampleRate = format.sampleRate > 0 ? format.sampleRate : 44100.0
-        let renderFormat = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)
-        guard let renderFormat else { return }
+        let outFormat = engine.outputNode.outputFormat(forBus: 0)
+        sampleRate = outFormat.sampleRate > 0 ? outFormat.sampleRate : 44100.0
+        guard let renderFormat = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else {
+            return
+        }
 
         let node = AVAudioSourceNode(format: renderFormat) { [weak self] _, _, frameCount, audioBufferList -> OSStatus in
             guard let self else { return noErr }
@@ -110,7 +120,7 @@ final class AmbientAudioEngine {
             let breath = self.breathIntensity
 
             for frame in 0..<Int(frameCount) {
-                self.currentGain += (target - self.currentGain) * 0.00025
+                self.currentGain += (target - self.currentGain) * 0.0005
                 let g = self.currentGain
 
                 if g < 0.0001 {
@@ -126,57 +136,60 @@ final class AmbientAudioEngine {
 
                 switch mode {
                 case .ocean:
-                    self.brown = (self.brown + (0.018 * white)) / 1.018
-                    let wave = 0.52 + 0.48 * Float(sin(self.timePhase * 2.0 * .pi * 0.11))
+                    // Blend brown swell + airy foam so it reads clearly on iPhone speakers
+                    self.brown = (self.brown + (0.032 * white)) / 1.032
+                    let wave = 0.42 + 0.58 * Float(sin(self.timePhase * 2.0 * .pi * 0.12))
                     let breathMod = 0.72 + 0.28 * breath
-                    let cutoff: Float = 0.045 + 0.055 * wave
-                    self.lpState += cutoff * (self.brown * 3.2 - self.lpState)
-                    let stereoDrift = Float(sin(self.timePhase * 0.27)) * 0.08
-                    sampleL = self.lpState * wave * breathMod * (1.0 - stereoDrift)
-                    sampleR = self.lpState * wave * breathMod * (1.0 + stereoDrift)
+                    let surfBody = self.brown * 4.5
+                    let surfFoam = white * 0.18 * (wave * wave)
+                    let raw = surfBody + surfFoam
+                    let cutoff: Float = 0.12 + 0.18 * wave
+                    self.lpState += cutoff * (raw - self.lpState)
+                    self.lpStateR += (cutoff * 0.92) * ((raw * 0.96 + surfFoam * 0.12) - self.lpStateR)
+                    sampleL = self.lpState * wave * breathMod
+                    sampleR = self.lpStateR * wave * breathMod
 
                 case .rain:
-                    self.pink0 = 0.997 * self.pink0 + white * 0.029
-                    self.pink1 = 0.985 * self.pink1 + white * 0.032
-                    self.pink2 = 0.950 * self.pink2 + white * 0.048
-                    let pink = (self.pink0 + self.pink1 + self.pink2 + white * 0.018) * 1.4
-                    self.lpState += 0.22 * (pink - self.lpState)
+                    self.pink0 = 0.997 * self.pink0 + white * 0.045
+                    self.pink1 = 0.985 * self.pink1 + white * 0.055
+                    self.pink2 = 0.950 * self.pink2 + white * 0.075
+                    let pink = (self.pink0 + self.pink1 + self.pink2 + white * 0.06) * 1.55
+                    self.lpState += 0.34 * (pink - self.lpState)
 
-                    if self.dropEnv < 0.001 && self.nextUnitRandom() > 0.99993 {
-                        self.dropEnv = 0.12 + Float(self.nextUnitRandom()) * 0.12
-                        self.dropFreq = 680.0 + self.nextUnitRandom() * 820.0
+                    if self.dropEnv < 0.001 && self.nextUnitRandom() > 0.99985 {
+                        self.dropEnv = 0.16 + Float(self.nextUnitRandom()) * 0.16
+                        self.dropFreq = 720.0 + self.nextUnitRandom() * 980.0
                         self.dropPhase = 0
                     }
                     var drop: Float = 0
                     if self.dropEnv >= 0.001 {
                         self.dropPhase += 2.0 * .pi * self.dropFreq * invSR
                         drop = Float(sin(self.dropPhase)) * self.dropEnv
-                        self.dropEnv *= 0.9986
+                        self.dropEnv *= 0.9985
                     }
-                    sampleL = self.lpState * 0.72 + drop * 0.45
-                    sampleR = self.lpState * 0.68 + drop * 0.35
+                    sampleL = self.lpState * 0.78 + drop * 0.50
+                    sampleR = self.lpState * 0.74 + drop * 0.38
 
                 case .drone:
-                    // Soft Lydian glass chord: C3, G3, D4, F#4
+                    // Warm mid-range Lydian chord (G3, D4, A4, C#5) that translates beautifully on phone speakers
                     let t = self.timePhase
-                    let swell = 0.70 + 0.30 * Float(sin(t * 2.0 * .pi * 0.085))
-                    let breathMod = 0.75 + 0.25 * breath
-                    let s1 = sin(2.0 * .pi * 130.81 * t) * 0.38
-                    let s2 = sin(2.0 * .pi * 196.00 * t + 0.4) * 0.25
-                    let s3 = sin(2.0 * .pi * 293.66 * t + 1.1) * 0.14
-                    let s4 = sin(2.0 * .pi * 369.99 * t + 2.0) * 0.08
-                    let sDetune = sin(2.0 * .pi * 131.18 * t) * 0.16
-                    let combined = Float(s1 + s2 + s3 + s4 + sDetune) * swell * breathMod
-                    sampleL = combined
-                    sampleR = Float(s1 + s2 * 0.95 + s3 * 1.08 + s4 * 0.9 + sin(2.0 * .pi * 196.32 * t) * 0.12) * swell * breathMod
+                    let swell = 0.68 + 0.32 * Float(sin(t * 2.0 * .pi * 0.09))
+                    let breathMod = 0.74 + 0.26 * breath
+                    let s1 = sin(2.0 * .pi * 196.00 * t) * 0.34
+                    let s2 = sin(2.0 * .pi * 293.66 * t + 0.4) * 0.28
+                    let s3 = sin(2.0 * .pi * 440.00 * t + 1.1) * 0.18
+                    let s4 = sin(2.0 * .pi * 554.37 * t + 2.0) * 0.10
+                    let sDetune = sin(2.0 * .pi * 294.25 * t) * 0.14
+                    sampleL = Float(s1 + s2 + s3 + s4 + sDetune) * swell * breathMod
+                    sampleR = Float(s1 + s2 * 0.95 + s3 * 1.05 + s4 * 0.92 + sin(2.0 * .pi * 196.55 * t) * 0.16) * swell * breathMod
 
                 case .silence:
                     sampleL = 0
                     sampleR = 0
                 }
 
-                leftBuf?[frame] = max(-0.95, min(0.95, sampleL * g))
-                rightBuf?[frame] = max(-0.95, min(0.95, sampleR * g))
+                leftBuf?[frame] = max(-0.92, min(0.92, sampleL * g))
+                rightBuf?[frame] = max(-0.92, min(0.92, sampleR * g))
             }
 
             return noErr
@@ -185,6 +198,7 @@ final class AmbientAudioEngine {
         sourceNode = node
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: renderFormat)
+        engine.prepare()
         do {
             try engine.start()
             isRunning = true
