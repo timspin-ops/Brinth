@@ -1,14 +1,45 @@
 import SwiftUI
+import UIKit
+
+/// Pre-decoded in-memory cache so switching between all 6 Nano Banana themes is 100% instant (zero UI freeze!).
+@MainActor
+final class WorldImageCache: ObservableObject {
+    static let shared = WorldImageCache()
+    @Published private(set) var images: [SanctuaryWorld: UIImage] = [:]
+
+    private init() {
+        preloadAll()
+    }
+
+    func image(for world: SanctuaryWorld) -> UIImage? {
+        images[world]
+    }
+
+    private func preloadAll() {
+        for world in SanctuaryWorld.allCases {
+            guard let name = world.assetName else { continue }
+            Task.detached(priority: .userInitiated) {
+                if let raw = UIImage(named: name) {
+                    let prepared = raw.preparingForDisplay() ?? raw
+                    await MainActor.run {
+                        self.images[world] = prepared
+                    }
+                }
+            }
+        }
+    }
+}
 
 struct RootView: View {
     @EnvironmentObject private var store: SanctuaryStore
     @StateObject private var breathController = BreathSessionController()
+    @StateObject private var imageCache = WorldImageCache.shared
     @State private var selectedTab: BrinthTab = .breathe
     @State private var pendingEntry: JournalEntry?
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            WorldBackdrop(world: store.selectedWorld)
+            WorldBackdrop(world: store.selectedWorld, preloadedImage: imageCache.image(for: store.selectedWorld))
                 .ignoresSafeArea()
 
             Group {
@@ -67,34 +98,24 @@ struct RootView: View {
 
 struct WorldBackdrop: View {
     let world: SanctuaryWorld
+    var preloadedImage: UIImage? = nil
 
     var body: some View {
         ZStack {
             world.fallbackGradient
 
-            if let assetName = world.assetName {
+            if let uiImage = preloadedImage {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+                    .transition(.opacity)
+                    .id(world.id)
+            } else if let assetName = world.assetName {
                 Image(assetName)
                     .resizable()
                     .scaledToFill()
                     .transition(.opacity)
                     .id(world.id)
-            } else {
-                // Soft ambient aurora orbs for fresh centered procedural themes
-                GeometryReader { geo in
-                    ZStack {
-                        Circle()
-                            .fill(world.accentColor.opacity(0.24))
-                            .frame(width: geo.size.width * 1.15)
-                            .blur(radius: 90)
-                            .offset(x: -geo.size.width * 0.25, y: -geo.size.height * 0.22)
-
-                        Circle()
-                            .fill(world.secondaryGlow.opacity(0.32))
-                            .frame(width: geo.size.width * 1.25)
-                            .blur(radius: 100)
-                            .offset(x: geo.size.width * 0.28, y: geo.size.height * 0.18)
-                    }
-                }
             }
 
             LinearGradient(
@@ -103,6 +124,6 @@ struct WorldBackdrop: View {
                 endPoint: .bottom
             )
         }
-        .animation(.easeInOut(duration: 0.70), value: world)
+        .animation(.easeInOut(duration: 0.55), value: world)
     }
 }

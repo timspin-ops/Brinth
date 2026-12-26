@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorldsPickerView: View {
     @EnvironmentObject private var store: SanctuaryStore
+    @StateObject private var imageCache = WorldImageCache.shared
     var onSoundscapeChange: (Soundscape) -> Void
 
     private let columns = [
@@ -38,18 +39,18 @@ struct WorldsPickerView: View {
                             ZStack(alignment: .bottomLeading) {
                                 world.fallbackGradient
 
-                                if let assetName = world.assetName {
+                                if let uiImage = imageCache.image(for: world) {
+                                    Image(uiImage: uiImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(height: 142)
+                                        .clipped()
+                                } else if let assetName = world.assetName {
                                     Image(assetName)
                                         .resizable()
                                         .scaledToFill()
                                         .frame(height: 142)
                                         .clipped()
-                                } else {
-                                    Circle()
-                                        .fill(world.accentColor.opacity(0.45))
-                                        .frame(width: 110, height: 110)
-                                        .blur(radius: 34)
-                                        .offset(x: 34, y: -24)
                                 }
 
                                 LinearGradient(

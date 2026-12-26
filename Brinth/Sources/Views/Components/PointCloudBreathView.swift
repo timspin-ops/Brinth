@@ -54,16 +54,6 @@ enum SacredGeometryForm: Int, CaseIterable {
         case .infinityGate: return "Infinity Gate"
         }
     }
-
-    // Non-linear order so consecutive forms feel wonderfully varied and never repetitive
-    static let evolutionOrder: [SacredGeometryForm] = [
-        .seedSphere, .lotusMandala, .doubleHelix, .torusVortex,
-        .galaxySpiral, .flowerOfLife, .infinityGate, .rippleWaves,
-        .starTetrahedron, .roseCurve5, .mobiusRibbon, .sunburstRays,
-        .trefoilKnot, .hourglassVortex, .metatronRing, .atomicShells,
-        .petalVortex, .crownWave, .lissajousOrb, .octahedron,
-        .cinquefoilKnot, .sacredPyramid, .hexLattice, .supernovaShell
-    ]
 }
 
 private struct Vec3 {
@@ -72,57 +62,41 @@ private struct Vec3 {
     var z: Double
 }
 
-/// Full-bleed, silky-smooth, zero-jump 3D morphing sacred geometry field.
-/// Inhale = expands & blooms BIGGER. Exhale = contracts calmly SMALLER.
+/// Completely self-contained, silky 60fps 3D morphing sacred geometry field.
+/// - Zero hard color snaps (true continuous RGB interpolation).
+/// - Zero jump between phases (pure monotonic clock + smooth easing).
+/// - Never repeats: each session gets a fresh shuffled order, random harmonic seed & rotation drift.
 struct PointCloudCanvasView: View {
-    let breathScale: CGFloat          // ~0.62 (empty/exhaled) ... ~1.06 (full/inhaled)
-    let phase: BreathPhaseKind
+    let breathScale: CGFloat          // ~0.62 (exhaled/small) ... ~1.06 (inhaled/big)
     let isRunning: Bool
-    let sessionElapsed: Double        // strictly monotonic -> ZERO jumps!
     let world: SanctuaryWorld
-    let activeFormName: Binding<String>?
+    let sessionOrder: [SacredGeometryForm]
+    let sessionSeed: Double
 
     private let particleCount = 680
-
-    init(
-        breathScale: CGFloat,
-        phase: BreathPhaseKind,
-        isRunning: Bool,
-        sessionElapsed: Double,
-        world: SanctuaryWorld,
-        activeFormName: Binding<String>? = nil
-    ) {
-        self.breathScale = breathScale
-        self.phase = phase
-        self.isRunning = isRunning
-        self.sessionElapsed = sessionElapsed
-        self.world = world
-        self.activeFormName = activeFormName
-    }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let fill = computeFillAmount(t: t)
 
-            // STRICTLY MONOTONIC continuous morph progress — zero jumps ever!
-            // Each sacred form glides gently over ~14 seconds, then blends continuously into the next.
-            let continuousClock = isRunning ? (sessionElapsed / 14.0) : (t / 16.0)
-            let order = SacredGeometryForm.evolutionOrder
+            // Pure monotonic clock with unique per-session offset -> ZERO jumps, never repeats!
+            let continuousClock = (t + sessionSeed * 3.7) / 14.0
+            let order = sessionOrder.isEmpty ? SacredGeometryForm.allCases : sessionOrder
             let count = order.count
             let rawIndex = Int(floor(continuousClock))
-            let epoch = rawIndex / count // increments every full 24-form cycle -> endless harmonic evolution!
+            let epoch = rawIndex / count
             let idxA = ((rawIndex % count) + count) % count
             let idxB = (idxA + 1) % count
             let frac = continuousClock - floor(continuousClock)
-            let morphBlend = smoothStep(0.15, 0.85, frac)
+            let morphBlend = smoothStep(0.12, 0.88, frac)
 
             let formA = order[idxA]
             let formB = order[idxB]
-            let evolution = Double(epoch) * 0.35 + (continuousClock * 0.025)
+            let evolution = Double(epoch) * 0.42 + sessionSeed * 0.19 + (continuousClock * 0.03)
 
-            // Ultra-smooth continuous palette blending (no harsh snapping between phases!)
-            let phaseColor = smoothBlendedColor(fill: fill, t: t)
+            // TRUE CONTINUOUS RGB color interpolation (never snaps!)
+            let phaseColor = smoothColor(fill: fill, t: t)
 
             Canvas { context, size in
                 let w = size.width
@@ -130,12 +104,12 @@ struct PointCloudCanvasView: View {
                 let center = CGPoint(x: w * 0.5, y: h * 0.43)
                 let baseScale = min(w, h) * 0.40
 
-                // 1. MULTI-LAYER GLOWING MISTYNESS — grows gently bigger as you inhale!
+                // 1. Soft multi-layer glowing mist expanding smoothly with inhale
                 let mistExpand = 0.65 + fill * 0.90
                 for m in 0..<4 {
                     let mf = Double(m)
-                    let driftX = sin(t * (0.16 + mf * 0.04) + mf * 1.9) * 32.0
-                    let driftY = cos(t * (0.13 + mf * 0.04) + mf * 2.3) * 24.0
+                    let driftX = sin(t * (0.14 + mf * 0.03) + mf * 1.9 + sessionSeed) * 32.0
+                    let driftY = cos(t * (0.12 + mf * 0.03) + mf * 2.3 + sessionSeed) * 24.0
                     let r = baseScale * (0.58 + mf * 0.28) * mistExpand
                     let mc = CGPoint(x: center.x + driftX, y: center.y + driftY)
                     let col = m.isMultiple(of: 2) ? phaseColor : world.secondaryGlow
@@ -152,17 +126,17 @@ struct PointCloudCanvasView: View {
                     )
                 }
 
-                // 2. INHALE = BIGGER (1.48x), EXHALE = SMALLER (0.46x)
+                // 2. Smooth inhale = BIGGER (1.48x), exhale = SMALLER (0.46x)
                 let breathRadiusFactor = 0.46 + fill * 1.02
-                let rotY = t * 0.15
-                let rotX = 0.32 + sin(t * 0.19) * 0.24
-                let rotZ = sin(t * 0.11) * 0.12
+                let rotY = t * (0.14 + sin(sessionSeed) * 0.04) + sessionSeed
+                let rotX = 0.32 + sin(t * 0.17 + sessionSeed) * 0.26
+                let rotZ = sin(t * 0.11 + sessionSeed * 0.5) * 0.14
 
                 let cosY = cos(rotY), sinY = sin(rotY)
                 let cosX = cos(rotX), sinX = sin(rotX)
                 let cosZ = cos(rotZ), sinZ = sin(rotZ)
 
-                // 3. 680-point continuously morphing multi-layer sacred geometry
+                // 3. 680-point multi-layer 3D sacred geometry
                 for i in 0..<particleCount {
                     let u = Double(i) / Double(particleCount)
                     let layer = i % 3
@@ -181,8 +155,8 @@ struct PointCloudCanvasView: View {
                     default: layerScale = 1.38 + fill * 0.24
                     }
 
-                    // Gentle continuous harmonic twist evolving over time (keeps forms fresh forever!)
-                    let twist = sin(evolution * 0.6 + t * 0.06) * 0.55 * y
+                    // Continuous slow harmonic twist
+                    let twist = sin(evolution * 0.55 + t * 0.05) * 0.55 * y
                     let ct = cos(twist), st = sin(twist)
                     let tx = x * ct - z * st
                     let tz = x * st + z * ct
@@ -190,7 +164,6 @@ struct PointCloudCanvasView: View {
                     y = y * layerScale * breathRadiusFactor
                     z = tz * layerScale * breathRadiusFactor
 
-                    // Smooth 3D rotation
                     let x1 = x * cosY + z * sinY
                     let z1 = -x * sinY + z * cosY
                     let y2 = y * cosX - z1 * sinX
@@ -228,7 +201,7 @@ struct PointCloudCanvasView: View {
                     )
                 }
 
-                // 4. Radiant inner glow core — expands softly on inhale!
+                // 4. Soft radiant core glow
                 let coreR = 18.0 + fill * 52.0
                 context.fill(
                     Path(ellipseIn: CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)),
@@ -246,30 +219,42 @@ struct PointCloudCanvasView: View {
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
-            .onChange(of: morphBlend < 0.5 ? formA.title : formB.title) { _, newTitle in
-                activeFormName?.wrappedValue = newTitle
-            }
         }
     }
 
-    // Continuous smooth color interpolation driven by fill + slow ambient hue drift (zero sharp snaps!)
-    private func smoothBlendedColor(fill: Double, t: TimeInterval) -> Color {
-        let breathGlow = 0.5 + 0.5 * sin(t * 0.22)
-        let warm = Color(red: 0.99, green: 0.89, blue: 0.68)
-        let cool = Color(red: 0.72, green: 0.85, blue: 0.99)
-        // Subtle interpolation instead of hard switch
-        let mixRatio = max(0.0, min(1.0, fill * 0.70 + breathGlow * 0.30))
-        if mixRatio < 0.5 {
-            return world.accentColor.opacity(0.95)
-        } else {
-            return mixRatio > 0.78 ? warm.opacity(0.95) : cool.opacity(0.95)
+    // TRUE continuous RGB interpolation across the breath cycle (zero hard thresholds!)
+    private func smoothColor(fill: Double, t: TimeInterval) -> Color {
+        let base = worldRGB(world)
+        let warmGold = (0.99, 0.89, 0.68)
+        let skyMist = (0.72, 0.86, 0.99)
+        let drift = 0.5 + 0.5 * sin(t * 0.18 + sessionSeed)
+
+        // Blend base -> skyMist -> warmGold smoothly with zero if/else jumps
+        let midR = lerp(base.0, skyMist.0, 0.45 * drift)
+        let midG = lerp(base.1, skyMist.1, 0.45 * drift)
+        let midB = lerp(base.2, skyMist.2, 0.45 * drift)
+
+        let f = max(0.0, min(1.0, fill))
+        let r = lerp(midR, warmGold.0, f * 0.52)
+        let g = lerp(midG, warmGold.1, f * 0.52)
+        let b = lerp(midB, warmGold.2, f * 0.52)
+        return Color(red: r, green: g, blue: b)
+    }
+
+    private func worldRGB(_ w: SanctuaryWorld) -> (Double, Double, Double) {
+        switch w {
+        case .tidepool: return (0.66, 0.92, 0.88)
+        case .cedar:    return (0.88, 0.82, 0.58)
+        case .glacier:  return (0.74, 0.88, 0.99)
+        case .aurora:   return (0.54, 0.94, 0.78)
+        case .lotus:    return (0.96, 0.74, 0.82)
+        case .amber:    return (0.98, 0.82, 0.56)
         }
     }
 
-    // True continuous fill amount: 0 = small/exhaled, 1 = big/inhaled
     private func computeFillAmount(t: TimeInterval) -> Double {
         guard isRunning else {
-            return 0.50 + 0.36 * sin(t * 0.52)
+            return 0.50 + 0.36 * sin(t * 0.52 + sessionSeed)
         }
         return Double(max(0.0, min(1.0, (breathScale - 0.62) / 0.42)))
     }
@@ -296,8 +281,7 @@ struct PointCloudCanvasView: View {
         case .torusVortex:
             let a = di * golden * 0.5
             let b = u * 16.0 * .pi
-            let R = 0.78
-            let r = 0.34 + 0.06 * sin(evolution)
+            let R = 0.78, r = 0.34 + 0.06 * sin(evolution)
             return Vec3(x: (R + r * cos(b)) * cos(a), y: r * sin(b), z: (R + r * cos(b)) * sin(a))
 
         case .flowerOfLife:

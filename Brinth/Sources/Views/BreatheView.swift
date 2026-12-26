@@ -7,20 +7,20 @@ struct BreatheView: View {
 
     @State private var selectedCategory: RitualCategory = .calm
     @State private var showCustomBuilder = false
-    @State private var activeFormName: String = "Seed Sphere"
+    @State private var sessionOrder: [SacredGeometryForm] = SacredGeometryForm.allCases.shuffled()
+    @State private var sessionSeed: Double = Double.random(in: 0...1000)
 
     private let minuteOptions = [1, 2, 3, 5, 10]
 
     var body: some View {
         ZStack {
-            // Unconfined full-bleed silky 3D morphing point cloud (zero text inside canvas -> zero overlap!)
+            // Unconfined full-bleed silky 3D morphing point cloud (zero state writes inside render!)
             PointCloudCanvasView(
                 breathScale: controller.isRunning ? controller.orbScale : 0.78,
-                phase: controller.currentPhase,
                 isRunning: controller.isRunning,
-                sessionElapsed: controller.sessionElapsed,
                 world: store.selectedWorld,
-                activeFormName: $activeFormName
+                sessionOrder: sessionOrder,
+                sessionSeed: sessionSeed
             )
             .ignoresSafeArea()
 
@@ -77,19 +77,10 @@ struct BreatheView: View {
                         .animation(.easeInOut(duration: 0.45), value: controller.currentPhase)
 
                     if controller.isRunning {
-                        HStack(spacing: 8) {
-                            Text("\(Int(ceil(max(0, controller.phaseDuration - controller.phaseElapsed))))s")
-                                .font(BrinthTheme.sans(13, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(store.selectedWorld.accentColor)
-                            Text("·")
-                                .foregroundStyle(BrinthTheme.inkTertiary)
-                            Text(activeFormName)
-                                .font(BrinthTheme.sans(11, weight: .medium))
-                                .tracking(1.1)
-                                .textCase(.uppercase)
-                                .foregroundStyle(BrinthTheme.inkSecondary)
-                        }
+                        Text("\(Int(ceil(max(0, controller.phaseDuration - controller.phaseElapsed))))s")
+                            .font(BrinthTheme.sans(13, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(store.selectedWorld.accentColor)
 
                         // Sleek glowing horizontal breath progress bar
                         ZStack(alignment: .leading) {
@@ -316,6 +307,9 @@ struct BreatheView: View {
                 soundscapeID: store.selectedSoundscape.rawValue
             )
         } else {
+            // Fresh unique shuffle & harmonic seed EVERY session -> never repeats!
+            sessionOrder = SacredGeometryForm.allCases.shuffled()
+            sessionSeed = Double.random(in: 0...1000)
             controller.start(
                 ritual: store.selectedRitual,
                 minutes: store.sessionMinutes,
