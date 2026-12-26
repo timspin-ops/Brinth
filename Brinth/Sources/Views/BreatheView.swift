@@ -10,49 +10,8 @@ struct BreatheView: View {
     private let minuteOptions = [1, 2, 3, 5, 10]
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Top editorial header
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Brinth")
-                        .font(BrinthTheme.serif(30, weight: .regular))
-                        .foregroundStyle(BrinthTheme.inkPrimary)
-                    Text(store.selectedWorld.name)
-                        .font(BrinthTheme.sans(12, weight: .medium))
-                        .tracking(1.1)
-                        .textCase(.uppercase)
-                        .foregroundStyle(BrinthTheme.inkSecondary)
-                }
-
-                Spacer()
-
-                if controller.isRunning {
-                    Text(formatTime(controller.remainingSeconds))
-                        .font(BrinthTheme.sans(15, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(BrinthTheme.inkPrimary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .glassCard(cornerRadius: 18)
-                } else {
-                    HStack(spacing: 6) {
-                        Image(systemName: store.selectedSoundscape.systemImage)
-                            .font(.system(size: 12, weight: .medium))
-                        Text(store.selectedSoundscape.name)
-                            .font(BrinthTheme.sans(12, weight: .medium))
-                    }
-                    .foregroundStyle(BrinthTheme.inkSecondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .glassCard(cornerRadius: 18)
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
-
-            Spacer(minLength: 6)
-
-            // 3D Point-Cloud Breath Field + Precision Iris Dial
+        ZStack {
+            // Unconfined full-bleed 3D morphing sacred-geometry point-cloud visualizer
             PointCloudBreathView(
                 breathScale: controller.isRunning ? controller.orbScale : 0.78,
                 phase: controller.currentPhase,
@@ -62,10 +21,52 @@ struct BreatheView: View {
                     : store.selectedRitual.cadenceLabel,
                 isRunning: controller.isRunning,
                 phaseProgress: controller.phaseProgress,
+                cycleCount: controller.completedCycles,
                 world: store.selectedWorld
             )
+            .ignoresSafeArea()
 
-            Spacer(minLength: 6)
+            VStack(spacing: 0) {
+                // Top editorial header
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Brinth")
+                            .font(BrinthTheme.serif(30, weight: .regular))
+                            .foregroundStyle(BrinthTheme.inkPrimary)
+                        Text(store.selectedWorld.name)
+                            .font(BrinthTheme.sans(12, weight: .medium))
+                            .tracking(1.1)
+                            .textCase(.uppercase)
+                            .foregroundStyle(BrinthTheme.inkSecondary)
+                    }
+
+                    Spacer()
+
+                    if controller.isRunning {
+                        Text(formatTime(controller.remainingSeconds))
+                            .font(BrinthTheme.sans(15, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(BrinthTheme.inkPrimary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .glassCard(cornerRadius: 18)
+                    } else {
+                        HStack(spacing: 6) {
+                            Image(systemName: store.selectedSoundscape.systemImage)
+                                .font(.system(size: 12, weight: .medium))
+                            Text(store.selectedSoundscape.name)
+                                .font(BrinthTheme.sans(12, weight: .medium))
+                        }
+                        .foregroundStyle(BrinthTheme.inkSecondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .glassCard(cornerRadius: 18)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+
+                Spacer()
 
             if !controller.isRunning {
                 VStack(spacing: 10) {
@@ -211,6 +212,7 @@ struct BreatheView: View {
             .padding(.horizontal, 24)
             .padding(.top, 14)
             .padding(.bottom, controller.isRunning ? 34 : 96)
+            }
         }
         .sheet(isPresented: $showCustomBuilder) {
             CustomRitualSheet(world: store.selectedWorld) { ritual in
