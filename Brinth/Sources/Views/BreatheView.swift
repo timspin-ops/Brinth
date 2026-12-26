@@ -4,6 +4,9 @@ struct BreatheView: View {
     @EnvironmentObject private var store: SanctuaryStore
     @ObservedObject var controller: BreathSessionController
 
+    @State private var selectedCategory: RitualCategory = .calm
+    @State private var showCustomBuilder = false
+
     private let minuteOptions = [1, 2, 3, 5, 10]
 
     var body: some View {
@@ -47,10 +50,10 @@ struct BreatheView: View {
             .padding(.horizontal, 24)
             .padding(.top, 16)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
-            // Signature circular glass portal with rear-view soaring bird & progress rim
-            BirdPortalView(
+            // 3D Point-Cloud Breath Field + Precision Iris Dial
+            PointCloudBreathView(
                 breathScale: controller.isRunning ? controller.orbScale : 0.78,
                 phase: controller.currentPhase,
                 phaseLabel: controller.isRunning ? controller.currentPhase.label : store.selectedRitual.name,
@@ -59,17 +62,47 @@ struct BreatheView: View {
                     : store.selectedRitual.cadenceLabel,
                 isRunning: controller.isRunning,
                 phaseProgress: controller.phaseProgress,
-                sessionProgress: controller.sessionProgress,
                 world: store.selectedWorld
             )
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
             if !controller.isRunning {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
+                    // Category pills (Calm / Focus / Sleep / Energy / Custom)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(RitualCategory.allCases) { category in
+                                let active = selectedCategory == category
+                                Button {
+                                    controller.haptics.playSelection()
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                        selectedCategory = category
+                                    }
+                                } label: {
+                                    Text(category.rawValue)
+                                        .font(BrinthTheme.sans(12, weight: active ? .semibold : .medium))
+                                        .foregroundStyle(active ? Color(red: 0.04, green: 0.07, blue: 0.09) : BrinthTheme.inkSecondary)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 7)
+                                        .background {
+                                            if active {
+                                                Capsule().fill(store.selectedWorld.accentColor)
+                                            } else {
+                                                Capsule().fill(Color.white.opacity(0.08))
+                                            }
+                                        }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 24)
+                    }
+
+                    // Rituals in selected category + "+ New" button
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
-                            ForEach(BreathRitual.all) { ritual in
+                            ForEach(store.rituals(in: selectedCategory)) { ritual in
                                 let isSelected = store.selectedRitualID == ritual.id
                                 Button {
                                     controller.haptics.playSelection()
@@ -86,12 +119,39 @@ struct BreatheView: View {
                                             .foregroundStyle(isSelected ? store.selectedWorld.accentColor : BrinthTheme.inkTertiary)
                                     }
                                     .padding(.horizontal, 16)
-                                    .padding(.vertical, 12)
+                                    .padding(.vertical, 11)
                                     .glassCard(
                                         cornerRadius: 18,
                                         tint: isSelected ? store.selectedWorld.accentColor : .clear,
-                                        strokeOpacity: isSelected ? 0.45 : 0.18
+                                        strokeOpacity: isSelected ? 0.48 : 0.18
                                     )
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    if ritual.isCustom {
+                                        Button(role: .destructive) {
+                                            store.deleteCustomRitual(id: ritual.id)
+                                        } label: {
+                                            Label("Delete Pattern", systemImage: "trash")
+                                        }
+                                    }
+                                }
+                            }
+
+                            if selectedCategory == .custom {
+                                Button {
+                                    showCustomBuilder = true
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 13, weight: .bold))
+                                        Text("Create Pattern")
+                                            .font(BrinthTheme.sans(13, weight: .semibold))
+                                    }
+                                    .foregroundStyle(store.selectedWorld.accentColor)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 16)
+                                    .glassCard(cornerRadius: 18, tint: store.selectedWorld.accentColor, strokeOpacity: 0.40)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -99,6 +159,7 @@ struct BreatheView: View {
                         .padding(.horizontal, 24)
                     }
 
+                    // Duration selector
                     HStack(spacing: 8) {
                         ForEach(minuteOptions, id: \.self) { mins in
                             let selected = store.sessionMinutes == mins
@@ -112,7 +173,7 @@ struct BreatheView: View {
                                     .font(BrinthTheme.sans(13, weight: selected ? .semibold : .medium))
                                     .foregroundStyle(selected ? BrinthTheme.inkPrimary : BrinthTheme.inkSecondary)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
+                                    .padding(.vertical, 9)
                                     .glassCard(
                                         cornerRadius: 14,
                                         tint: selected ? store.selectedWorld.accentColor : .clear,
@@ -127,13 +188,14 @@ struct BreatheView: View {
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
+            // Primary action button
             Button {
                 toggleSession()
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: controller.isRunning ? "stop.fill" : "play.fill")
                         .font(.system(size: 13, weight: .semibold))
-                    Text(controller.isRunning ? "End Flight" : "Begin Flight")
+                    Text(controller.isRunning ? "End Session" : "Begin Breathing")
                         .font(BrinthTheme.sans(16, weight: .semibold))
                 }
                 .foregroundStyle(Color(red: 0.04, green: 0.07, blue: 0.09))
@@ -147,8 +209,19 @@ struct BreatheView: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 24)
-            .padding(.top, 16)
+            .padding(.top, 14)
             .padding(.bottom, controller.isRunning ? 34 : 96)
+        }
+        .sheet(isPresented: $showCustomBuilder) {
+            CustomRitualSheet(world: store.selectedWorld) { ritual in
+                store.addCustomRitual(ritual)
+                selectedCategory = .custom
+            }
+            .presentationDetents([.large])
+            .presentationCornerRadius(32)
+        }
+        .onAppear {
+            selectedCategory = store.selectedRitual.category
         }
     }
 
@@ -163,7 +236,8 @@ struct BreatheView: View {
                 ritual: store.selectedRitual,
                 minutes: store.sessionMinutes,
                 soundscape: store.selectedSoundscape,
-                hapticsEnabled: store.hapticsEnabled
+                hapticsEnabled: store.hapticsEnabled,
+                volumeSwellEnabled: store.volumeSwellEnabled
             )
         }
     }

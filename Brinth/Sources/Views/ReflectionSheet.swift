@@ -211,9 +211,13 @@ struct ShareCardView: View {
 
     var body: some View {
         ZStack {
-            Image(world.assetName)
-                .resizable()
-                .scaledToFill()
+            world.fallbackGradient
+
+            if let assetName = world.assetName {
+                Image(assetName)
+                    .resizable()
+                    .scaledToFill()
+            }
 
             LinearGradient(
                 colors: [world.scrimTop, .black.opacity(0.28), world.scrimBottom],

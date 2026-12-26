@@ -19,19 +19,35 @@ final class SanctuaryStore: ObservableObject {
     @Published var hapticsEnabled: Bool {
         didSet { persistPreferences() }
     }
+    @Published var volumeSwellEnabled: Bool {
+        didSet { persistPreferences() }
+    }
+    @Published var customRituals: [BreathRitual] = [] {
+        didSet { persistCustomRituals() }
+    }
     @Published var entries: [JournalEntry] = [] {
         didSet { persistEntries() }
     }
 
     private let entriesKey = "brinth.journal.entries.v1"
+    private let customRitualsKey = "brinth.custom.rituals.v1"
     private let worldKey = "brinth.pref.world"
     private let ritualKey = "brinth.pref.ritual"
     private let soundKey = "brinth.pref.soundscape"
     private let minsKey = "brinth.pref.minutes"
     private let hapticsKey = "brinth.pref.haptics"
+    private let swellKey = "brinth.pref.volumeSwell"
+
+    var allRituals: [BreathRitual] {
+        BreathRitual.allBuiltIn + customRituals
+    }
+
+    func rituals(in category: RitualCategory) -> [BreathRitual] {
+        allRituals.filter { $0.category == category }
+    }
 
     var selectedRitual: BreathRitual {
-        BreathRitual.find(id: selectedRitualID)
+        BreathRitual.find(id: selectedRitualID, customRituals: customRituals)
     }
 
     init() {
@@ -53,13 +69,23 @@ final class SanctuaryStore: ObservableObject {
         let savedMins = defaults.integer(forKey: minsKey)
         sessionMinutes = savedMins > 0 ? savedMins : 3
 
-        if defaults.object(forKey: hapticsKey) != nil {
-            hapticsEnabled = defaults.bool(forKey: hapticsKey)
-        } else {
-            hapticsEnabled = true
-        }
+        hapticsEnabled = defaults.object(forKey: hapticsKey) != nil ? defaults.bool(forKey: hapticsKey) : true
+        volumeSwellEnabled = defaults.object(forKey: swellKey) != nil ? defaults.bool(forKey: swellKey) : true
 
+        loadCustomRituals()
         loadEntries()
+    }
+
+    func addCustomRitual(_ ritual: BreathRitual) {
+        customRituals.append(ritual)
+        selectedRitualID = ritual.id
+    }
+
+    func deleteCustomRitual(id: String) {
+        customRituals.removeAll { $0.id == id }
+        if selectedRitualID == id {
+            selectedRitualID = BreathRitual.coherent.id
+        }
     }
 
     func addEntry(_ entry: JournalEntry) {
@@ -135,6 +161,7 @@ final class SanctuaryStore: ObservableObject {
         defaults.set(selectedSoundscape.rawValue, forKey: soundKey)
         defaults.set(sessionMinutes, forKey: minsKey)
         defaults.set(hapticsEnabled, forKey: hapticsKey)
+        defaults.set(volumeSwellEnabled, forKey: swellKey)
     }
 
     private func persistEntries() {
@@ -150,5 +177,20 @@ final class SanctuaryStore: ObservableObject {
             return
         }
         entries = decoded
+    }
+
+    private func persistCustomRituals() {
+        if let data = try? JSONEncoder().encode(customRituals) {
+            UserDefaults.standard.set(data, forKey: customRitualsKey)
+        }
+    }
+
+    private func loadCustomRituals() {
+        guard let data = UserDefaults.standard.data(forKey: customRitualsKey),
+              let decoded = try? JSONDecoder().decode([BreathRitual].self, from: data) else {
+            customRituals = []
+            return
+        }
+        customRituals = decoded
     }
 }

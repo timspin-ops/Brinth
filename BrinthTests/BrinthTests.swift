@@ -3,7 +3,7 @@ import XCTest
 
 final class BrinthTests: XCTestCase {
     func testAllRitualsHaveValidPhases() {
-        for ritual in BreathRitual.all {
+        for ritual in BreathRitual.allBuiltIn {
             XCTAssertFalse(ritual.phases.isEmpty)
             XCTAssertGreaterThan(ritual.cycleDuration, 0)
         }

@@ -19,6 +19,7 @@ final class BreathSessionController: ObservableObject {
     private var lastTick: Date = Date()
     private var phaseIndex: Int = 0
     private var phases: [BreathPhase] = []
+    private var swellEnabled: Bool = true
 
     let audio = AmbientAudioEngine()
     let haptics = HapticChoreographer()
@@ -37,7 +38,7 @@ final class BreathSessionController: ObservableObject {
         return min(1.0, max(0.0, sessionElapsed / targetSeconds))
     }
 
-    func start(ritual: BreathRitual, minutes: Int, soundscape: Soundscape, hapticsEnabled: Bool) {
+    func start(ritual: BreathRitual, minutes: Int, soundscape: Soundscape, hapticsEnabled: Bool, volumeSwellEnabled: Bool) {
         activeRitual = ritual
         phases = ritual.runtimePhases
         targetSeconds = Double(max(1, minutes) * 60)
@@ -47,6 +48,7 @@ final class BreathSessionController: ObservableObject {
         phaseElapsed = 0
         completedEntry = nil
         haptics.isEnabled = hapticsEnabled
+        swellEnabled = volumeSwellEnabled
 
         let first = phases[0]
         currentPhase = first.kind
@@ -55,8 +57,8 @@ final class BreathSessionController: ObservableObject {
         isRunning = true
         lastTick = Date()
 
-        audio.setSoundscape(soundscape)
-        audio.triggerPhaseCue(first.kind)
+        audio.setSoundscape(soundscape, swellEnabled: volumeSwellEnabled)
+        audio.updateBreathSwell(phase: first.kind, progress: 0.0, swellEnabled: volumeSwellEnabled)
         haptics.playPhaseCue(first.kind, duration: first.duration)
 
         timer?.invalidate()
@@ -91,9 +93,10 @@ final class BreathSessionController: ObservableObject {
         }
     }
 
-    func updateWorldAndSoundscape(soundscape: Soundscape) {
+    func updateWorldAndSoundscape(soundscape: Soundscape, swellEnabled: Bool) {
+        self.swellEnabled = swellEnabled
         if isRunning {
-            audio.setSoundscape(soundscape)
+            audio.setSoundscape(soundscape, swellEnabled: swellEnabled)
         }
     }
 
@@ -106,6 +109,7 @@ final class BreathSessionController: ObservableObject {
         phaseElapsed += dt
 
         updateOrbScale()
+        audio.updateBreathSwell(phase: currentPhase, progress: phaseProgress, swellEnabled: swellEnabled)
 
         if phaseElapsed >= phaseDuration {
             phaseElapsed -= phaseDuration
@@ -142,7 +146,6 @@ final class BreathSessionController: ObservableObject {
 
     private func updateOrbScale() {
         let t = phaseProgress
-        // Smooth sine ease-in-out
         let eased = 0.5 - 0.5 * cos(t * .pi)
         let target: CGFloat
         switch currentPhase {
@@ -159,6 +162,5 @@ final class BreathSessionController: ObservableObject {
             target = 0.62 + CGFloat(sin(phaseElapsed * 1.2)) * 0.01
         }
         orbScale = target
-        audio.setBreathIntensity(Float((target - 0.55) / 0.55))
     }
 }
