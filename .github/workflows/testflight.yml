@@ -27,6 +27,7 @@ on:
     paths-ignore:
       - "README.md"
       - "LAUNCH_KIT.md"
+      - "docs/**"
     tags:
       - "v*"
 
