@@ -119,7 +119,11 @@ struct StillnessTimerView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 96)
         }
+        .onChange(of: isRunning) { _, running in
+            UIApplication.shared.isIdleTimerDisabled = running
+        }
         .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
             if isRunning {
                 stopTimer(save: false)
             }

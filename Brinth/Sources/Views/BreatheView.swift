@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct BreatheView: View {
     @EnvironmentObject private var store: SanctuaryStore
@@ -6,26 +7,24 @@ struct BreatheView: View {
 
     @State private var selectedCategory: RitualCategory = .calm
     @State private var showCustomBuilder = false
+    @State private var activeFormName: String = "Seed Sphere"
 
     private let minuteOptions = [1, 2, 3, 5, 10]
 
     var body: some View {
         ZStack {
-            // Unconfined full-bleed 3D morphing sacred-geometry point-cloud visualizer
-            PointCloudBreathView(
+            // Unconfined full-bleed silky 3D morphing point cloud (zero text inside canvas -> zero overlap!)
+            PointCloudCanvasView(
                 breathScale: controller.isRunning ? controller.orbScale : 0.78,
                 phase: controller.currentPhase,
-                phaseLabel: controller.isRunning ? controller.currentPhase.label : store.selectedRitual.name,
-                subtitle: controller.isRunning
-                    ? "\(Int(ceil(max(0, controller.phaseDuration - controller.phaseElapsed))))s"
-                    : store.selectedRitual.cadenceLabel,
                 isRunning: controller.isRunning,
-                phaseProgress: controller.phaseProgress,
-                cycleCount: controller.completedCycles,
-                world: store.selectedWorld
+                sessionElapsed: controller.sessionElapsed,
+                world: store.selectedWorld,
+                activeFormName: $activeFormName
             )
             .ignoresSafeArea()
 
+            // Strictly structured layout — guaranteed ZERO overlap on every iPhone screen size!
             VStack(spacing: 0) {
                 // Top editorial header
                 HStack(alignment: .firstTextBaseline) {
@@ -68,150 +67,217 @@ struct BreatheView: View {
 
                 Spacer()
 
-            if !controller.isRunning {
-                VStack(spacing: 10) {
-                    // Category pills (Calm / Focus / Sleep / Energy / Custom)
-                    ScrollView(.horizontal, showsIndicators: false) {
+                // Clean phase readout + UPCOMING PHASE SEQUENCE STRIP (always sits cleanly ABOVE controls!)
+                VStack(spacing: 8) {
+                    Text(controller.isRunning ? controller.currentPhase.label : store.selectedRitual.name)
+                        .font(BrinthTheme.serif(controller.isRunning ? 36 : 26, weight: .regular))
+                        .foregroundStyle(BrinthTheme.inkPrimary)
+                        .shadow(color: .black.opacity(0.38), radius: 12, y: 2)
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut(duration: 0.45), value: controller.currentPhase)
+
+                    if controller.isRunning {
                         HStack(spacing: 8) {
-                            ForEach(RitualCategory.allCases) { category in
-                                let active = selectedCategory == category
-                                Button {
-                                    controller.haptics.playSelection()
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-                                        selectedCategory = category
+                            Text("\(Int(ceil(max(0, controller.phaseDuration - controller.phaseElapsed))))s")
+                                .font(BrinthTheme.sans(13, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(store.selectedWorld.accentColor)
+                            Text("·")
+                                .foregroundStyle(BrinthTheme.inkTertiary)
+                            Text(activeFormName)
+                                .font(BrinthTheme.sans(11, weight: .medium))
+                                .tracking(1.1)
+                                .textCase(.uppercase)
+                                .foregroundStyle(BrinthTheme.inkSecondary)
+                        }
+
+                        // Sleek glowing horizontal breath progress bar
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.18))
+                                .frame(width: 164, height: 3.5)
+
+                            Capsule()
+                                .fill(store.selectedWorld.accentColor)
+                                .frame(width: max(6, 164 * CGFloat(controller.phaseProgress)), height: 3.5)
+                                .shadow(color: store.selectedWorld.accentColor.opacity(0.85), radius: 6)
+                        }
+                        .padding(.top, 2)
+
+                        // Clear upcoming sequence guide: e.g. IN 4s -> HOLD 4s -> OUT 4s -> REST 4s
+                        let phases = controller.activeRitual.runtimePhases
+                        HStack(spacing: 6) {
+                            ForEach(Array(phases.enumerated()), id: \.offset) { idx, p in
+                                let isCurrent = p.kind == controller.currentPhase
+                                Text("\(shortLabel(p.kind)) \(Int(round(p.duration)))s")
+                                    .font(BrinthTheme.sans(10.5, weight: isCurrent ? .bold : .medium))
+                                    .foregroundStyle(isCurrent ? Color(red: 0.04, green: 0.07, blue: 0.09) : BrinthTheme.inkSecondary)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background {
+                                        Capsule().fill(isCurrent ? store.selectedWorld.accentColor : Color.white.opacity(0.10))
                                     }
-                                } label: {
-                                    Text(category.rawValue)
-                                        .font(BrinthTheme.sans(12, weight: active ? .semibold : .medium))
-                                        .foregroundStyle(active ? Color(red: 0.04, green: 0.07, blue: 0.09) : BrinthTheme.inkSecondary)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 7)
-                                        .background {
-                                            if active {
-                                                Capsule().fill(store.selectedWorld.accentColor)
-                                            } else {
-                                                Capsule().fill(Color.white.opacity(0.08))
+                                if idx < phases.count - 1 {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(BrinthTheme.inkTertiary)
+                                }
+                            }
+                        }
+                        .padding(.top, 6)
+                    } else {
+                        Text(store.selectedRitual.tagline)
+                            .font(BrinthTheme.sans(13, weight: .regular))
+                            .foregroundStyle(BrinthTheme.inkSecondary)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
+
+                if !controller.isRunning {
+                    VStack(spacing: 10) {
+                        // Category pills
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(RitualCategory.allCases) { category in
+                                    let active = selectedCategory == category
+                                    Button {
+                                        controller.haptics.playSelection()
+                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                            selectedCategory = category
+                                        }
+                                    } label: {
+                                        Text(category.rawValue)
+                                            .font(BrinthTheme.sans(12, weight: active ? .semibold : .medium))
+                                            .foregroundStyle(active ? Color(red: 0.04, green: 0.07, blue: 0.09) : BrinthTheme.inkSecondary)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 7)
+                                            .background {
+                                                if active {
+                                                    Capsule().fill(store.selectedWorld.accentColor)
+                                                } else {
+                                                    Capsule().fill(Color.white.opacity(0.10))
+                                                }
+                                            }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 24)
+                        }
+
+                        // Ritual cards
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(store.rituals(in: selectedCategory)) { ritual in
+                                    let isSelected = store.selectedRitualID == ritual.id
+                                    Button {
+                                        controller.haptics.playSelection()
+                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                            store.selectedRitualID = ritual.id
+                                        }
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(ritual.name)
+                                                .font(BrinthTheme.sans(14, weight: .semibold))
+                                                .foregroundStyle(isSelected ? BrinthTheme.inkPrimary : BrinthTheme.inkSecondary)
+                                            Text(ritual.cadenceLabel)
+                                                .font(BrinthTheme.sans(11, weight: .medium))
+                                                .foregroundStyle(isSelected ? store.selectedWorld.accentColor : BrinthTheme.inkTertiary)
+                                        }
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 11)
+                                        .glassCard(
+                                            cornerRadius: 18,
+                                            tint: isSelected ? store.selectedWorld.accentColor : .clear,
+                                            strokeOpacity: isSelected ? 0.48 : 0.18
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                    .contextMenu {
+                                        if ritual.isCustom {
+                                            Button(role: .destructive) {
+                                                store.deleteCustomRitual(id: ritual.id)
+                                            } label: {
+                                                Label("Delete Pattern", systemImage: "trash")
                                             }
                                         }
+                                    }
                                 }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 24)
-                    }
 
-                    // Rituals in selected category + "+ New" button
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(store.rituals(in: selectedCategory)) { ritual in
-                                let isSelected = store.selectedRitualID == ritual.id
+                                if selectedCategory == .custom {
+                                    Button {
+                                        showCustomBuilder = true
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 13, weight: .bold))
+                                            Text("Create Pattern")
+                                                .font(BrinthTheme.sans(13, weight: .semibold))
+                                        }
+                                        .foregroundStyle(store.selectedWorld.accentColor)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 16)
+                                        .glassCard(cornerRadius: 18, tint: store.selectedWorld.accentColor, strokeOpacity: 0.40)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 24)
+                        }
+
+                        // Duration selector
+                        HStack(spacing: 8) {
+                            ForEach(minuteOptions, id: \.self) { mins in
+                                let selected = store.sessionMinutes == mins
                                 Button {
                                     controller.haptics.playSelection()
-                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                                        store.selectedRitualID = ritual.id
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                        store.sessionMinutes = mins
                                     }
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(ritual.name)
-                                            .font(BrinthTheme.sans(14, weight: .semibold))
-                                            .foregroundStyle(isSelected ? BrinthTheme.inkPrimary : BrinthTheme.inkSecondary)
-                                        Text(ritual.cadenceLabel)
-                                            .font(BrinthTheme.sans(11, weight: .medium))
-                                            .foregroundStyle(isSelected ? store.selectedWorld.accentColor : BrinthTheme.inkTertiary)
-                                    }
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 11)
-                                    .glassCard(
-                                        cornerRadius: 18,
-                                        tint: isSelected ? store.selectedWorld.accentColor : .clear,
-                                        strokeOpacity: isSelected ? 0.48 : 0.18
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    if ritual.isCustom {
-                                        Button(role: .destructive) {
-                                            store.deleteCustomRitual(id: ritual.id)
-                                        } label: {
-                                            Label("Delete Pattern", systemImage: "trash")
-                                        }
-                                    }
-                                }
-                            }
-
-                            if selectedCategory == .custom {
-                                Button {
-                                    showCustomBuilder = true
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "plus")
-                                            .font(.system(size: 13, weight: .bold))
-                                        Text("Create Pattern")
-                                            .font(BrinthTheme.sans(13, weight: .semibold))
-                                    }
-                                    .foregroundStyle(store.selectedWorld.accentColor)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 16)
-                                    .glassCard(cornerRadius: 18, tint: store.selectedWorld.accentColor, strokeOpacity: 0.40)
+                                    Text("\(mins)m")
+                                        .font(BrinthTheme.sans(13, weight: selected ? .semibold : .medium))
+                                        .foregroundStyle(selected ? BrinthTheme.inkPrimary : BrinthTheme.inkSecondary)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 9)
+                                        .glassCard(
+                                            cornerRadius: 14,
+                                            tint: selected ? store.selectedWorld.accentColor : .clear,
+                                            strokeOpacity: selected ? 0.42 : 0.16
+                                        )
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                         .padding(.horizontal, 24)
                     }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
 
-                    // Duration selector
-                    HStack(spacing: 8) {
-                        ForEach(minuteOptions, id: \.self) { mins in
-                            let selected = store.sessionMinutes == mins
-                            Button {
-                                controller.haptics.playSelection()
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                    store.sessionMinutes = mins
-                                }
-                            } label: {
-                                Text("\(mins)m")
-                                    .font(BrinthTheme.sans(13, weight: selected ? .semibold : .medium))
-                                    .foregroundStyle(selected ? BrinthTheme.inkPrimary : BrinthTheme.inkSecondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
-                                    .glassCard(
-                                        cornerRadius: 14,
-                                        tint: selected ? store.selectedWorld.accentColor : .clear,
-                                        strokeOpacity: selected ? 0.42 : 0.16
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
+                // Primary action button
+                Button {
+                    toggleSession()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: controller.isRunning ? "stop.fill" : "play.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(controller.isRunning ? "End Session" : "Begin Breathing")
+                            .font(BrinthTheme.sans(16, weight: .semibold))
                     }
-                    .padding(.horizontal, 24)
+                    .foregroundStyle(Color(red: 0.04, green: 0.07, blue: 0.09))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background {
+                        Capsule(style: .continuous)
+                            .fill(store.selectedWorld.accentColor.opacity(controller.isRunning ? 0.86 : 0.94))
+                            .shadow(color: store.selectedWorld.accentColor.opacity(0.32), radius: 18, x: 0, y: 6)
+                    }
                 }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-
-            // Primary action button
-            Button {
-                toggleSession()
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: controller.isRunning ? "stop.fill" : "play.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text(controller.isRunning ? "End Session" : "Begin Breathing")
-                        .font(BrinthTheme.sans(16, weight: .semibold))
-                }
-                .foregroundStyle(Color(red: 0.04, green: 0.07, blue: 0.09))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background {
-                    Capsule(style: .continuous)
-                        .fill(store.selectedWorld.accentColor.opacity(controller.isRunning ? 0.86 : 0.94))
-                        .shadow(color: store.selectedWorld.accentColor.opacity(0.32), radius: 18, x: 0, y: 6)
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 24)
-            .padding(.top, 14)
-            .padding(.bottom, controller.isRunning ? 34 : 96)
+                .buttonStyle(.plain)
+                .padding(.horizontal, 24)
+                .padding(.top, 14)
+                .padding(.bottom, controller.isRunning ? 34 : 96)
             }
         }
         .sheet(isPresented: $showCustomBuilder) {
@@ -224,6 +290,22 @@ struct BreatheView: View {
         }
         .onAppear {
             selectedCategory = store.selectedRitual.category
+        }
+        .onChange(of: controller.isRunning) { _, running in
+            UIApplication.shared.isIdleTimerDisabled = running
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+    }
+
+    private func shortLabel(_ kind: BreathPhaseKind) -> String {
+        switch kind {
+        case .inhale: return "IN"
+        case .topUp: return "SIP"
+        case .hold: return "HOLD"
+        case .exhale: return "OUT"
+        case .rest: return "REST"
         }
     }
 

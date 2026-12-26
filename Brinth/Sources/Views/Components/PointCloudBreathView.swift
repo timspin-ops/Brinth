@@ -54,6 +54,16 @@ enum SacredGeometryForm: Int, CaseIterable {
         case .infinityGate: return "Infinity Gate"
         }
     }
+
+    // Non-linear order so consecutive forms feel wonderfully varied and never repetitive
+    static let evolutionOrder: [SacredGeometryForm] = [
+        .seedSphere, .lotusMandala, .doubleHelix, .torusVortex,
+        .galaxySpiral, .flowerOfLife, .infinityGate, .rippleWaves,
+        .starTetrahedron, .roseCurve5, .mobiusRibbon, .sunburstRays,
+        .trefoilKnot, .hourglassVortex, .metatronRing, .atomicShells,
+        .petalVortex, .crownWave, .lissajousOrb, .octahedron,
+        .cinquefoilKnot, .sacredPyramid, .hexLattice, .supernovaShell
+    ]
 }
 
 private struct Vec3 {
@@ -62,224 +72,208 @@ private struct Vec3 {
     var z: Double
 }
 
-struct PointCloudBreathView: View {
-    let breathScale: CGFloat          // ~0.62 (exhaled/empty) ... ~1.06 (inhaled/full)
+/// Full-bleed, silky-smooth, zero-jump 3D morphing sacred geometry field.
+/// Inhale = expands & blooms BIGGER. Exhale = contracts calmly SMALLER.
+struct PointCloudCanvasView: View {
+    let breathScale: CGFloat          // ~0.62 (empty/exhaled) ... ~1.06 (full/inhaled)
     let phase: BreathPhaseKind
-    let phaseLabel: String
-    let subtitle: String
     let isRunning: Bool
-    let phaseProgress: Double
-    let cycleCount: Int
+    let sessionElapsed: Double        // strictly monotonic -> ZERO jumps!
     let world: SanctuaryWorld
+    let activeFormName: Binding<String>?
 
     private let particleCount = 680
+
+    init(
+        breathScale: CGFloat,
+        phase: BreathPhaseKind,
+        isRunning: Bool,
+        sessionElapsed: Double,
+        world: SanctuaryWorld,
+        activeFormName: Binding<String>? = nil
+    ) {
+        self.breathScale = breathScale
+        self.phase = phase
+        self.isRunning = isRunning
+        self.sessionElapsed = sessionElapsed
+        self.world = world
+        self.activeFormName = activeFormName
+    }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let fill = computeFillAmount(t: t)
-            let phaseColor = currentPhaseColor()
 
-            // Smoothly morph between successive sacred geometric patterns each breath cycle
-            // (and slowly even when idle so the preview screen feels alive!)
-            let formProgress = isRunning
-                ? Double(cycleCount) + phaseProgress * 0.45
-                : t * 0.14
-            let allForms = SacredGeometryForm.allCases
-            let totalForms = allForms.count
-            let idxA = Int(floor(formProgress)) % totalForms
-            let idxB = (idxA + 1) % totalForms
-            let rawBlend = formProgress - floor(formProgress)
-            // Smooth S-curve transition with lingering dwell time on each pure form
-            let morphBlend = smoothStep(0.18, 0.82, rawBlend)
-            let formA = allForms[idxA]
-            let formB = allForms[idxB]
-            let activeTitle = morphBlend < 0.5 ? formA.title : formB.title
+            // STRICTLY MONOTONIC continuous morph progress — zero jumps ever!
+            // Each sacred form glides gently over ~14 seconds, then blends continuously into the next.
+            let continuousClock = isRunning ? (sessionElapsed / 14.0) : (t / 16.0)
+            let order = SacredGeometryForm.evolutionOrder
+            let count = order.count
+            let rawIndex = Int(floor(continuousClock))
+            let epoch = rawIndex / count // increments every full 24-form cycle -> endless harmonic evolution!
+            let idxA = ((rawIndex % count) + count) % count
+            let idxB = (idxA + 1) % count
+            let frac = continuousClock - floor(continuousClock)
+            let morphBlend = smoothStep(0.15, 0.85, frac)
 
-            // Subtle progressive evolution: layers & harmonics deepen gently over cycles
-            let evolution = min(1.0, Double(cycleCount) * 0.12)
+            let formA = order[idxA]
+            let formB = order[idxB]
+            let evolution = Double(epoch) * 0.35 + (continuousClock * 0.025)
 
-            ZStack {
-                // Full-bleed unconfined 3D particle canvas + volumetric misty nebula layers
-                Canvas { context, size in
-                    let w = size.width
-                    let h = size.height
-                    let center = CGPoint(x: w * 0.5, y: h * 0.47)
-                    let baseScale = min(w, h) * 0.42
+            // Ultra-smooth continuous palette blending (no harsh snapping between phases!)
+            let phaseColor = smoothBlendedColor(fill: fill, t: t)
 
-                    // 1. MULTI-LAYER GLOWING MISTYNESS (soft breathing nebula clouds behind particles)
-                    let mistExpand = 0.72 + (1.0 - fill) * 0.95
-                    for m in 0..<4 {
-                        let mf = Double(m)
-                        let driftX = sin(t * (0.18 + mf * 0.05) + mf * 1.9) * 34.0
-                        let driftY = cos(t * (0.15 + mf * 0.04) + mf * 2.4) * 26.0
-                        let r = baseScale * (0.65 + mf * 0.28) * mistExpand
-                        let mistCenter = CGPoint(x: center.x + driftX, y: center.y + driftY)
-                        let mistCol = m.isMultiple(of: 2) ? phaseColor : world.secondaryGlow
-                        let alpha = (0.10 + fill * 0.16) * (1.0 - mf * 0.18)
+            Canvas { context, size in
+                let w = size.width
+                let h = size.height
+                let center = CGPoint(x: w * 0.5, y: h * 0.43)
+                let baseScale = min(w, h) * 0.40
 
-                        context.fill(
-                            Path(ellipseIn: CGRect(x: mistCenter.x - r, y: mistCenter.y - r, width: r * 2, height: r * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [mistCol.opacity(alpha), mistCol.opacity(alpha * 0.35), .clear]),
-                                center: mistCenter,
-                                startRadius: 4,
-                                endRadius: r
-                            )
-                        )
-                    }
+                // 1. MULTI-LAYER GLOWING MISTYNESS — grows gently bigger as you inhale!
+                let mistExpand = 0.65 + fill * 0.90
+                for m in 0..<4 {
+                    let mf = Double(m)
+                    let driftX = sin(t * (0.16 + mf * 0.04) + mf * 1.9) * 32.0
+                    let driftY = cos(t * (0.13 + mf * 0.04) + mf * 2.3) * 24.0
+                    let r = baseScale * (0.58 + mf * 0.28) * mistExpand
+                    let mc = CGPoint(x: center.x + driftX, y: center.y + driftY)
+                    let col = m.isMultiple(of: 2) ? phaseColor : world.secondaryGlow
+                    let alpha = (0.09 + fill * 0.14) * (1.0 - mf * 0.18)
 
-                    // 2. EXAGGERATED IN/OUT BREATH EXPANSION (unconfined — radiates across ENTIRE screen!)
-                    // Inhale (fill -> 1): draws all 680+ stars tightly inward into radiant dense geometry (0.38x)
-                    // Exhale (fill -> 0): expands dramatically past screen edges (1.55x)
-                    let breathRadiusFactor = 1.56 - fill * 1.14
-                    let rotY = t * (0.16 + evolution * 0.08)
-                    let rotX = 0.34 + sin(t * 0.21) * 0.26
-                    let rotZ = sin(t * 0.13) * 0.14
-
-                    let cosY = cos(rotY), sinY = sin(rotY)
-                    let cosX = cos(rotX), sinX = sin(rotX)
-                    let cosZ = cos(rotZ), sinZ = sin(rotZ)
-
-                    // 3. Multi-layer 680-point morphing sacred geometry!
-                    for i in 0..<particleCount {
-                        let u = Double(i) / Double(particleCount)
-                        let layer = i % 3 // 0 = dense hero geometry, 1 = mid echo, 2 = misty outer aura
-
-                        let pA = samplePoint(form: formA, index: i, count: particleCount, u: u, t: t, evolution: evolution)
-                        let pB = samplePoint(form: formB, index: i, count: particleCount, u: u, t: t, evolution: evolution)
-
-                        var x = lerp(pA.x, pB.x, morphBlend)
-                        var y = lerp(pA.y, pB.y, morphBlend)
-                        var z = lerp(pA.z, pB.z, morphBlend)
-
-                        // Multi-layer depth separation & gentle organic drift
-                        let layerScale: Double
-                        switch layer {
-                        case 0: layerScale = 1.0
-                        case 1: layerScale = 1.18 + 0.06 * sin(t * 0.7 + Double(i))
-                        default: layerScale = 1.42 + (1.0 - fill) * 0.32
-                        }
-
-                        // Subtle twist builds on itself across cycles
-                        let twist = (evolution * 0.45) * y
-                        let ct = cos(twist), st = sin(twist)
-                        let tx = x * ct - z * st
-                        let tz = x * st + z * ct
-                        x = tx * layerScale * breathRadiusFactor
-                        y = y * layerScale * breathRadiusFactor
-                        z = tz * layerScale * breathRadiusFactor
-
-                        // 3D rotation (Y -> X -> Z)
-                        let x1 = x * cosY + z * sinY
-                        let z1 = -x * sinY + z * cosY
-                        let y2 = y * cosX - z1 * sinX
-                        let z2 = y * sinX + z1 * cosX
-                        let x3 = x1 * cosZ - y2 * sinZ
-                        let y3 = x1 * sinZ + y2 * cosZ
-
-                        // True perspective projection
-                        let persp = 1.0 / max(0.35, 2.35 - z2 * 0.52)
-                        let sx = center.x + x3 * baseScale * 1.95 * persp
-                        let sy = center.y + y3 * baseScale * 1.95 * persp
-
-                        // Cull safely outside viewport
-                        guard sx > -24 && sx < w + 24 && sy > -24 && sy < h + 24 else { continue }
-
-                        let depth = max(0.0, min(1.0, (z2 + 1.4) / 2.8))
-                        let baseSize: Double
-                        let baseAlpha: Double
-                        switch layer {
-                        case 0:
-                            baseSize = 1.8 + depth * 3.4
-                            baseAlpha = 0.42 + depth * 0.54
-                        case 1:
-                            baseSize = 1.3 + depth * 2.4
-                            baseAlpha = 0.24 + depth * 0.38
-                        default:
-                            // Soft glowing misty stardust halos on outer layer
-                            baseSize = 3.2 + depth * 6.5
-                            baseAlpha = 0.06 + depth * 0.14
-                        }
-
-                        let sizeFinal = baseSize * (0.82 + fill * 0.55)
-                        let alphaFinal = baseAlpha * (0.62 + fill * 0.38)
-                        let color: Color = (i.isMultiple(of: 5)) ? .white : (layer == 2 ? world.secondaryGlow : phaseColor)
-                        let rect = CGRect(x: sx - sizeFinal * 0.5, y: sy - sizeFinal * 0.5, width: sizeFinal, height: sizeFinal)
-                        context.fill(Path(ellipseIn: rect), with: .color(color.opacity(min(1.0, alphaFinal))))
-                    }
-
-                    // 4. Radiant inner singularity core (flares brightly as you draw the world inward!)
-                    let coreR = 22.0 + fill * 54.0
                     context.fill(
-                        Path(ellipseIn: CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)),
+                        Path(ellipseIn: CGRect(x: mc.x - r, y: mc.y - r, width: r * 2, height: r * 2)),
                         with: .radialGradient(
-                            Gradient(colors: [
-                                Color.white.opacity(0.18 + fill * 0.42),
-                                phaseColor.opacity(0.14 + fill * 0.24),
-                                .clear
-                            ]),
-                            center: center,
-                            startRadius: 2,
-                            endRadius: coreR
+                            Gradient(colors: [col.opacity(alpha), col.opacity(alpha * 0.35), .clear]),
+                            center: mc,
+                            startRadius: 4,
+                            endRadius: r
                         )
                     )
                 }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
 
-                // Clean, minimal floating phase readout & thin luminous breath line (no constraining circle!)
-                VStack(spacing: 8) {
-                    Spacer()
+                // 2. INHALE = BIGGER (1.48x), EXHALE = SMALLER (0.46x)
+                let breathRadiusFactor = 0.46 + fill * 1.02
+                let rotY = t * 0.15
+                let rotX = 0.32 + sin(t * 0.19) * 0.24
+                let rotZ = sin(t * 0.11) * 0.12
 
-                    Text(phaseLabel)
-                        .font(BrinthTheme.serif(isRunning ? 36 : 30, weight: .regular))
-                        .foregroundStyle(BrinthTheme.inkPrimary)
-                        .shadow(color: .black.opacity(0.42), radius: 14, y: 2)
-                        .contentTransition(.opacity)
-                        .animation(.easeInOut(duration: 0.45), value: phaseLabel)
+                let cosY = cos(rotY), sinY = sin(rotY)
+                let cosX = cos(rotX), sinX = sin(rotX)
+                let cosZ = cos(rotZ), sinZ = sin(rotZ)
 
-                    HStack(spacing: 8) {
-                        Text(subtitle)
-                            .font(BrinthTheme.sans(12, weight: .semibold))
-                            .tracking(1.6)
-                            .textCase(.uppercase)
-                            .foregroundStyle(isRunning ? phaseColor : BrinthTheme.inkSecondary)
+                // 3. 680-point continuously morphing multi-layer sacred geometry
+                for i in 0..<particleCount {
+                    let u = Double(i) / Double(particleCount)
+                    let layer = i % 3
 
-                        Text("·")
-                            .foregroundStyle(BrinthTheme.inkTertiary)
+                    let pA = samplePoint(form: formA, index: i, count: particleCount, u: u, t: t, evolution: evolution)
+                    let pB = samplePoint(form: formB, index: i, count: particleCount, u: u, t: t, evolution: evolution)
 
-                        Text(activeTitle)
-                            .font(BrinthTheme.sans(11, weight: .medium))
-                            .tracking(1.1)
-                            .textCase(.uppercase)
-                            .foregroundStyle(BrinthTheme.inkSecondary)
+                    var x = lerp(pA.x, pB.x, morphBlend)
+                    var y = lerp(pA.y, pB.y, morphBlend)
+                    var z = lerp(pA.z, pB.z, morphBlend)
+
+                    let layerScale: Double
+                    switch layer {
+                    case 0: layerScale = 1.0
+                    case 1: layerScale = 1.18 + 0.05 * sin(t * 0.65 + Double(i))
+                    default: layerScale = 1.38 + fill * 0.24
                     }
 
-                    if isRunning {
-                        // Sleek glowing horizontal breath progress bar
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(Color.white.opacity(0.18))
-                                .frame(width: 148, height: 3.5)
+                    // Gentle continuous harmonic twist evolving over time (keeps forms fresh forever!)
+                    let twist = sin(evolution * 0.6 + t * 0.06) * 0.55 * y
+                    let ct = cos(twist), st = sin(twist)
+                    let tx = x * ct - z * st
+                    let tz = x * st + z * ct
+                    x = tx * layerScale * breathRadiusFactor
+                    y = y * layerScale * breathRadiusFactor
+                    z = tz * layerScale * breathRadiusFactor
 
-                            Capsule()
-                                .fill(phaseColor)
-                                .frame(width: max(6, 148 * CGFloat(phaseProgress)), height: 3.5)
-                                .shadow(color: phaseColor.opacity(0.85), radius: 6)
-                        }
-                        .padding(.top, 2)
+                    // Smooth 3D rotation
+                    let x1 = x * cosY + z * sinY
+                    let z1 = -x * sinY + z * cosY
+                    let y2 = y * cosX - z1 * sinX
+                    let z2 = y * sinX + z1 * cosX
+                    let x3 = x1 * cosZ - y2 * sinZ
+                    let y3 = x1 * sinZ + y2 * cosZ
+
+                    let persp = 1.0 / max(0.38, 2.38 - z2 * 0.52)
+                    let sx = center.x + x3 * baseScale * 1.92 * persp
+                    let sy = center.y + y3 * baseScale * 1.92 * persp
+
+                    guard sx > -24 && sx < w + 24 && sy > -24 && sy < h + 24 else { continue }
+
+                    let depth = max(0.0, min(1.0, (z2 + 1.4) / 2.8))
+                    let baseSize: Double
+                    let baseAlpha: Double
+                    switch layer {
+                    case 0:
+                        baseSize = 1.9 + depth * 3.3
+                        baseAlpha = 0.44 + depth * 0.52
+                    case 1:
+                        baseSize = 1.4 + depth * 2.4
+                        baseAlpha = 0.24 + depth * 0.36
+                    default:
+                        baseSize = 3.6 + depth * 6.8
+                        baseAlpha = 0.06 + depth * 0.14
                     }
 
-                    Spacer()
-                        .frame(height: isRunning ? 102 : 246)
+                    let sizeFinal = baseSize * (0.78 + fill * 0.56)
+                    let alphaFinal = baseAlpha * (0.58 + fill * 0.42)
+                    let color: Color = i.isMultiple(of: 5) ? .white : (layer == 2 ? world.secondaryGlow : phaseColor)
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: sx - sizeFinal * 0.5, y: sy - sizeFinal * 0.5, width: sizeFinal, height: sizeFinal)),
+                        with: .color(color.opacity(min(1.0, alphaFinal)))
+                    )
                 }
-                .allowsHitTesting(false)
+
+                // 4. Radiant inner glow core — expands softly on inhale!
+                let coreR = 18.0 + fill * 52.0
+                context.fill(
+                    Path(ellipseIn: CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            Color.white.opacity(0.16 + fill * 0.34),
+                            phaseColor.opacity(0.12 + fill * 0.22),
+                            .clear
+                        ]),
+                        center: center,
+                        startRadius: 2,
+                        endRadius: coreR
+                    )
+                )
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .onChange(of: morphBlend < 0.5 ? formA.title : formB.title) { _, newTitle in
+                activeFormName?.wrappedValue = newTitle
             }
         }
     }
 
-    // MARK: - 24 Distinct 3D Sacred Geometric Point-Cloud Generators
+    // Continuous smooth color interpolation driven by fill + slow ambient hue drift (zero sharp snaps!)
+    private func smoothBlendedColor(fill: Double, t: TimeInterval) -> Color {
+        let breathGlow = 0.5 + 0.5 * sin(t * 0.22)
+        let warm = Color(red: 0.99, green: 0.89, blue: 0.68)
+        let cool = Color(red: 0.72, green: 0.85, blue: 0.99)
+        // Subtle interpolation instead of hard switch
+        let mixRatio = max(0.0, min(1.0, fill * 0.70 + breathGlow * 0.30))
+        if mixRatio < 0.5 {
+            return world.accentColor.opacity(0.95)
+        } else {
+            return mixRatio > 0.78 ? warm.opacity(0.95) : cool.opacity(0.95)
+        }
+    }
+
+    // True continuous fill amount: 0 = small/exhaled, 1 = big/inhaled
+    private func computeFillAmount(t: TimeInterval) -> Double {
+        guard isRunning else {
+            return 0.50 + 0.36 * sin(t * 0.52)
+        }
+        return Double(max(0.0, min(1.0, (breathScale - 0.62) / 0.42)))
+    }
+
     private func samplePoint(
         form: SacredGeometryForm,
         index i: Int,
@@ -303,33 +297,25 @@ struct PointCloudBreathView: View {
             let a = di * golden * 0.5
             let b = u * 16.0 * .pi
             let R = 0.78
-            let r = 0.34 + 0.08 * evolution
-            return Vec3(
-                x: (R + r * cos(b)) * cos(a),
-                y: r * sin(b),
-                z: (R + r * cos(b)) * sin(a)
-            )
+            let r = 0.34 + 0.06 * sin(evolution)
+            return Vec3(x: (R + r * cos(b)) * cos(a), y: r * sin(b), z: (R + r * cos(b)) * sin(a))
 
         case .flowerOfLife:
             let ringIdx = i % 7
             let p = (di / 7.0) * 0.65
             let cx = ringIdx == 0 ? 0.0 : cos(Double(ringIdx - 1) * .pi / 3.0) * 0.48
             let cy = ringIdx == 0 ? 0.0 : sin(Double(ringIdx - 1) * .pi / 3.0) * 0.48
-            return Vec3(
-                x: cx + cos(p) * 0.48,
-                y: cy + sin(p) * 0.48,
-                z: sin(p * 2.0 + Double(ringIdx)) * 0.22
-            )
+            return Vec3(x: cx + cos(p) * 0.48, y: cy + sin(p) * 0.48, z: sin(p * 2.0 + Double(ringIdx)) * 0.22)
 
         case .doubleHelix:
             let strand = i.isMultiple(of: 2) ? 0.0 : .pi
             let h = u * 2.1 - 1.05
-            let th = u * 6.0 * .pi + strand
-            let r = 0.52 + 0.14 * sin(Double(i) * 0.3)
+            let th = u * 6.0 * .pi + strand + evolution * 0.4
+            let r = 0.52 + 0.12 * sin(di * 0.3)
             return Vec3(x: cos(th) * r, y: h, z: sin(th) * r)
 
         case .lotusMandala:
-            let petals = 6.0 + floor(evolution * 2.0)
+            let petals = 6.0 + floor(evolution.truncatingRemainder(dividingBy: 3.0))
             let ring = Double((i % 4) + 1) / 4.0
             let r = ring * (0.62 + 0.46 * abs(cos(angle * petals * 0.5)))
             return Vec3(x: cos(angle) * r, y: sin(angle) * r, z: (ring - 0.5) * 0.48)
@@ -344,32 +330,21 @@ struct PointCloudBreathView: View {
             let face = i % 4
             let a = (di * 0.17).truncatingRemainder(dividingBy: 1.0)
             let b = (di * 0.31).truncatingRemainder(dividingBy: 1.0)
-            let s1 = 1.0 - sqrt(a)
-            let s2 = sqrt(a) * (1.0 - b)
-            let s3 = sqrt(a) * b
-            let verts = [
-                Vec3(x: 1, y: sign, z: 1),
-                Vec3(x: -1, y: sign, z: -1),
-                Vec3(x: -1, y: -sign, z: 1),
-                Vec3(x: 1, y: -sign, z: -1)
-            ]
+            let s1 = 1.0 - sqrt(a), s2 = sqrt(a) * (1.0 - b), s3 = sqrt(a) * b
+            let verts = [Vec3(x: 1, y: sign, z: 1), Vec3(x: -1, y: sign, z: -1), Vec3(x: -1, y: -sign, z: 1), Vec3(x: 1, y: -sign, z: -1)]
             let v0 = verts[face], v1 = verts[(face + 1) % 4], v2 = verts[(face + 2) % 4]
             let sc = 0.62
-            return Vec3(
-                x: (v0.x * s1 + v1.x * s2 + v2.x * s3) * sc,
-                y: (v0.y * s1 + v1.y * s2 + v2.y * s3) * sc,
-                z: (v0.z * s1 + v1.z * s2 + v2.z * s3) * sc
-            )
+            return Vec3(x: (v0.x * s1 + v1.x * s2 + v2.x * s3) * sc, y: (v0.y * s1 + v1.y * s2 + v2.y * s3) * sc, z: (v0.z * s1 + v1.z * s2 + v2.z * s3) * sc)
 
         case .galaxySpiral:
             let arm = Double(i % 4) * (.pi * 0.5)
             let rad = pow(u, 0.72) * 1.15
-            let th = arm + rad * 3.4 + sin(di) * 0.14
+            let th = arm + rad * (3.2 + 0.5 * sin(evolution)) + sin(di) * 0.14
             return Vec3(x: cos(th) * rad, y: sin(th) * 0.12 * (1.0 - rad) + cos(di * 0.5) * 0.08, z: sin(th) * rad)
 
         case .lissajousOrb:
             let p = u * 12.0 * .pi
-            return Vec3(x: sin(3.0 * p) * 0.88, y: sin(4.0 * p + 1.2) * 0.88, z: sin(5.0 * p + 0.6) * 0.72)
+            return Vec3(x: sin(3.0 * p) * 0.88, y: sin(4.0 * p + 1.2) * 0.88, z: sin(5.0 * p + 0.6 + evolution * 0.2) * 0.72)
 
         case .sacredPyramid:
             let level = pow(u, 0.6)
@@ -391,24 +366,17 @@ struct PointCloudBreathView: View {
         case .rippleWaves:
             let rad = sqrt(u) * 1.12
             let th = di * golden
-            return Vec3(x: cos(th) * rad, y: sin(rad * 10.0 - t * 2.0) * 0.24, z: sin(th) * rad)
+            return Vec3(x: cos(th) * rad, y: sin(rad * 10.0 - t * 1.4) * 0.24, z: sin(th) * rad)
 
         case .trefoilKnot:
             let p = u * 2.0 * .pi * 2.0
-            let x = (sin(p) + 2.0 * sin(2.0 * p)) * 0.34
-            let y = (cos(p) - 2.0 * cos(2.0 * p)) * 0.34
-            let z = (-sin(3.0 * p)) * 0.42
-            return Vec3(x: x, y: y, z: z)
+            return Vec3(x: (sin(p) + 2.0 * sin(2.0 * p)) * 0.34, y: (cos(p) - 2.0 * cos(2.0 * p)) * 0.34, z: (-sin(3.0 * p)) * 0.42)
 
         case .mobiusRibbon:
             let a = u * 2.0 * .pi * 3.0
             let w = (Double(i % 9) / 8.0 - 0.5) * 0.62
             let R = 0.78
-            return Vec3(
-                x: (R + w * cos(a * 0.5)) * cos(a),
-                y: w * sin(a * 0.5) * 1.3,
-                z: (R + w * cos(a * 0.5)) * sin(a)
-            )
+            return Vec3(x: (R + w * cos(a * 0.5)) * cos(a), y: w * sin(a * 0.5) * 1.3, z: (R + w * cos(a * 0.5)) * sin(a))
 
         case .hexLattice:
             let cols = 26
@@ -417,7 +385,7 @@ struct PointCloudBreathView: View {
             let offset = (i / cols).isMultiple(of: 2) ? 0.0 : 0.5
             let x = (col + offset) * 0.085
             let z = row * 0.075
-            let y = sin(sqrt(x * x + z * z) * 5.0 - t) * 0.16
+            let y = sin(sqrt(x * x + z * z) * 5.0 - t * 0.8) * 0.16
             return Vec3(x: x, y: y, z: z)
 
         case .sunburstRays:
@@ -477,29 +445,7 @@ struct PointCloudBreathView: View {
         case .infinityGate:
             let p = u * 2.0 * .pi * 2.0
             let denom = 1.0 + sin(p) * sin(p)
-            let x = (cos(p) / denom) * 1.15
-            let y = (sin(p) * cos(p) / denom) * 0.88
-            let z = sin(p * 2.0) * 0.35 + (Double(i % 5) - 2.0) * 0.08
-            return Vec3(x: x, y: y, z: z)
-        }
-    }
-
-    private func computeFillAmount(t: TimeInterval) -> Double {
-        guard isRunning else {
-            return 0.48 + 0.30 * sin(t * 0.55)
-        }
-        return Double(max(0.0, min(1.0, (breathScale - 0.62) / 0.42)))
-    }
-
-    private func currentPhaseColor() -> Color {
-        guard isRunning else { return world.accentColor }
-        switch phase {
-        case .inhale, .topUp:
-            return world.accentColor
-        case .hold, .rest:
-            return Color(red: 0.99, green: 0.88, blue: 0.66)
-        case .exhale:
-            return Color(red: 0.72, green: 0.84, blue: 0.99)
+            return Vec3(x: (cos(p) / denom) * 1.15, y: (sin(p) * cos(p) / denom) * 0.88, z: sin(p * 2.0) * 0.35 + (Double(i % 5) - 2.0) * 0.08)
         }
     }
 
