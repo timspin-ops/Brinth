@@ -32,12 +32,14 @@ enum SanctuaryWorld: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Optional photo backdrop (centered, balanced). Procedural luminous worlds have nil.
     var assetName: String? {
         switch self {
         case .tidepool: return "world_tidepool"
         case .cedar: return "world_cedar"
-        default: return nil
+        case .glacier: return "world_glacier"
+        case .aurora: return "world_aurora"
+        case .lotus: return "world_lotus"
+        case .amber: return "world_amber"
         }
     }
 
