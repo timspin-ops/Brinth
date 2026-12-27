@@ -85,6 +85,7 @@ struct WorldsPickerView: View {
                             }
                             .frame(height: 142)
                             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                                     .strokeBorder(

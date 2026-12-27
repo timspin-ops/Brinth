@@ -126,6 +126,7 @@ jobs:
           if [ "$XCODE_IOS_STATUS" = "NEEDS_DOWNLOAD" ]; then
             xcodebuild -downloadPlatform iOS
           fi
+          xcodebuild -downloadComponent MetalToolchain
           xcodebuild -version
 
       - name: Prepare App Store Connect API key & ExportOptions.plist
