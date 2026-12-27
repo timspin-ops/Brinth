@@ -25,6 +25,10 @@ enum SacredGeometryForm: Int, CaseIterable {
     case metatronRing
     case lissajousOrb
     case hexLattice
+    case tesseract4D
+    case cubeInSphere
+    case cubeInPyramid
+    case platonicNest
 
     var title: String {
         switch self {
@@ -52,6 +56,10 @@ enum SacredGeometryForm: Int, CaseIterable {
         case .metatronRing: return "Metatron Ring"
         case .lissajousOrb: return "Lissajous Cage"
         case .hexLattice: return "Honeycomb Field"
+        case .tesseract4D: return "4D Tesseract"
+        case .cubeInSphere: return "Cube & Sphere"
+        case .cubeInPyramid: return "Nested Pyramid"
+        case .platonicNest: return "Platonic Nest"
         }
     }
 }

@@ -135,12 +135,16 @@ final class BreathSessionController: ObservableObject {
             timer?.invalidate()
             timer = nil
             isRunning = false
+            // Gentle 2-second drift-out fade instead of abrupt cutoff!
             audio.pauseEngine()
             haptics.playCompletion()
-            withAnimation(.spring(response: 1.0, dampingFraction: 0.8)) {
+            withAnimation(.easeOut(duration: 2.2)) {
                 orbScale = 0.62
             }
-            completedEntry = entry
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+                guard let self, !self.isRunning else { return }
+                self.completedEntry = entry
+            }
         }
     }
 

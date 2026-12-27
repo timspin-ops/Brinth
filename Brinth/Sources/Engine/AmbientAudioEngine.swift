@@ -104,8 +104,8 @@ final class AmbientAudioEngine {
     func stop() {
         isActive = false
         targetVolume = 0.0
-        player?.setVolume(0.0, fadeDuration: 0.35)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) { [weak self] in
+        player?.setVolume(0.0, fadeDuration: 2.0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.1) { [weak self] in
             guard let self, !self.isActive else { return }
             self.player?.stop()
             self.smoothedVolume = 0.0
