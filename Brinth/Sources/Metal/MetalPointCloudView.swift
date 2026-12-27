@@ -71,7 +71,7 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
     let particleBuffer: MTLBuffer
     let digitTargetBuffer: MTLBuffer
 
-    let particleCount: Int = 40_000
+    let particleCount: Int = 60_000
 
     // Live inputs updated from SwiftUI
     var breathScale: CGFloat = 0.78
