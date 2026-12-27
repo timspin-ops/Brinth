@@ -183,6 +183,28 @@ struct WorldsPickerView: View {
                         }
                     }
                 }
+
+                // About & Wellness Disclaimer
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("About & Wellness Note")
+                        .font(BrinthTheme.sans(12, weight: .semibold))
+                        .tracking(1.0)
+                        .textCase(.uppercase)
+                        .foregroundStyle(BrinthTheme.inkSecondary)
+
+                    Text("Brinth is designed for relaxation and mindfulness only — it is not medical advice or a medical device. If you feel dizzy, lightheaded, or uncomfortable at any time, pause the session and breathe naturally.")
+                        .font(BrinthTheme.sans(12, weight: .regular))
+                        .foregroundStyle(BrinthTheme.inkSecondary)
+                        .lineSpacing(3)
+
+                    Text("For You, 100% Free Forever · Offline · No Tracking")
+                        .font(BrinthTheme.sans(11, weight: .medium))
+                        .foregroundStyle(store.selectedWorld.accentColor.opacity(0.9))
+                        .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .glassCard(cornerRadius: 18)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 110)

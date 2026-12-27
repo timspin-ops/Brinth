@@ -125,11 +125,11 @@ enum SanctuaryWorld: String, CaseIterable, Identifiable, Codable {
     var defaultSoundscape: Soundscape {
         switch self {
         case .tidepool: return .ocean
-        case .cedar: return .birds
+        case .cedar: return .stream
         case .glacier: return .wind
-        case .aurora: return .cosmicShores
+        case .aurora: return .deepAmbient
         case .lotus: return .sunlightLeaves
-        case .amber: return .deepAmbient
+        case .amber: return .rain
         }
     }
 }
