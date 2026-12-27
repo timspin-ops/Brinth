@@ -117,8 +117,8 @@ struct PointCloudCanvasView: View {
     let sessionOrder: [SacredGeometryForm]
     let sessionSeed: Double
 
-    private let particleCount = 1000
-    @State private var physics = ParticlePhysicsState(count: 1000)
+    private let particleCount = 1600
+    @State private var physics = ParticlePhysicsState(count: 1600)
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
@@ -209,9 +209,11 @@ struct PointCloudCanvasView: View {
                 let cosZ = cos(rotZ), sinZ = sin(rotZ)
 
                 let springStiffness = 7.5
-                let swishSpring = 5.2
-                let swishDamping = exp(-4.8 * dt)
                 let touchActive = physics.isTouching
+                // While finger is down: ultra-soft return spring so particles STAY parted & swirling!
+                // After lift: dreamy slow drift-back (~2.5-3s) into sacred geometry!
+                let swishSpring = touchActive ? 0.35 : 1.55
+                let swishDamping = exp((touchActive ? -2.2 : -3.4) * dt)
                 let tx = Double(physics.touchPoint.x)
                 let ty = Double(physics.touchPoint.y)
                 let tvx = Double(physics.touchVelocity.x)
@@ -266,25 +268,25 @@ struct PointCloudCanvasView: View {
                     var sx = center.x + x3 * baseScale * 1.92 * persp
                     var sy = center.y + y3 * baseScale * 1.92 * persp
 
-                    // Interactive Finger Swish Physics!
+                    // Interactive Finger Swish & Hold Physics!
                     if touchActive {
                         let dx = (sx + physics.ox[i]) - tx
                         let dy = (sy + physics.oy[i]) - ty
                         let distSq = dx * dx + dy * dy
-                        let radius = 115.0
+                        let radius = 140.0
                         if distSq < radius * radius {
                             let dist = max(8.0, sqrt(distSq))
                             let falloff = (1.0 - dist / radius)
-                            let push = falloff * falloff * 1800.0 * dt
-                            // Swirl + gentle push along finger velocity!
-                            physics.ovx[i] += ((dx / dist) * push * 0.35 + tvx * falloff * 0.55)
-                            physics.ovy[i] += ((dy / dist) * push * 0.35 + tvy * falloff * 0.55)
+                            // Gentle continuous repulsion keeps a serene luminous pocket open while holding!
+                            let push = falloff * falloff * 1450.0 * dt
+                            physics.ovx[i] += ((dx / dist) * push + tvx * falloff * 0.45)
+                            physics.ovy[i] += ((dy / dist) * push + tvy * falloff * 0.45)
                         }
                     }
 
-                    // Elastic return spring pulls swished particles naturally back into the sacred shape!
-                    physics.ovx[i] += -physics.ox[i] * swishSpring * dt * 5.0
-                    physics.ovy[i] += -physics.oy[i] * swishSpring * dt * 5.0
+                    // Soft elastic drift-back (ultra gentle while holding, dreamy slow return on lift)
+                    physics.ovx[i] += -physics.ox[i] * swishSpring * dt
+                    physics.ovy[i] += -physics.oy[i] * swishSpring * dt
                     physics.ovx[i] *= swishDamping
                     physics.ovy[i] *= swishDamping
                     physics.ox[i] += physics.ovx[i] * dt
