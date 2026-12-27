@@ -568,6 +568,13 @@ struct PointCloudCanvasView: View {
             let z = row * 0.064
             let y = sin(sqrt(x * x + z * z) * 5.0 - t * 0.8) * 0.14
             return Vec3(x: x, y: y, z: z)
+
+        case .tesseract4D, .cubeInSphere, .cubeInPyramid, .platonicNest:
+            // Full 4D Tesseract & Platonic Nest geometry run natively on the GPU in PointCloudShaders.metal.
+            let y = 1.0 - 2.0 * u
+            let r = sqrt(max(0.0, 1.0 - y * y))
+            let th = di * golden
+            return Vec3(x: cos(th) * r, y: y, z: sin(th) * r)
         }
     }
 
