@@ -107,12 +107,22 @@ static float3 sampleSacredForm(uint form, uint id, uint count, float u, float t,
             float r = 0.34 + 0.04 * sin(a * 4.0 + evo);
             return float3((R + r * cos(b)) * cos(a), r * sin(b), (R + r * cos(b)) * sin(a));
         }
-        case 4: { // Flower of Life
-            int ringIdx = int(id % 7);
+        case 4: { // Flower of Life (dense 19-circle compass-and-ruler construction in 3D!)
+            float h4 = hash11(di * 5.37);
+            int ringIdx = int(h4 * 19.0);
+            float cx = 0.0, cy = 0.0;
+            if (ringIdx >= 1 && ringIdx <= 6) {
+                float a = float(ringIdx - 1) * (PI / 3.0);
+                cx = cos(a) * 0.42; cy = sin(a) * 0.42;
+            } else if (ringIdx >= 7) {
+                int k = ringIdx - 7;
+                float a = float(k) * (PI / 6.0);
+                float r = (k % 2 == 0) ? 0.84 : 0.727;
+                cx = cos(a) * r; cy = sin(a) * r;
+            }
             float p = h1 * 2.0 * PI;
-            float cx = (ringIdx == 0) ? 0.0 : cos(float(ringIdx - 1) * PI / 3.0) * 0.48;
-            float cy = (ringIdx == 0) ? 0.0 : sin(float(ringIdx - 1) * PI / 3.0) * 0.48;
-            return float3(cx + cos(p) * 0.48, cy + sin(p) * 0.48, sin(float(ringIdx)) * 0.14);
+            float z = (h2 - 0.5) * 0.14 + sin(p * 2.0 + float(ringIdx)) * 0.06;
+            return float3(cx + cos(p) * 0.42, cy + sin(p) * 0.42, z);
         }
         case 5: { // Galaxy Spiral
             float arm = float(id % 4) * (PI * 0.5);
@@ -147,14 +157,29 @@ static float3 sampleSacredForm(uint form, uint id, uint count, float u, float t,
             float r = (0.24 + 0.86 * abs(sin(k * p))) * (0.90 + 0.10 * h2);
             return float3(cos(p) * r, sin(p) * r, sin(k * p) * 0.22);
         }
-        case 9: { // Atomic Orbital Shells
-            int shell = int(id % 3);
-            float a = h1 * 2.0 * PI;
-            float r = 0.88 + (h2 - 0.5) * 0.06;
-            float x0 = cos(a) * r;
-            float y0 = sin(a) * r * 0.34;
-            float tilt = float(shell) * (PI / 3.0);
-            return float3(x0 * cos(tilt) - y0 * sin(tilt), x0 * sin(tilt) + y0 * cos(tilt), sin(a) * r * 0.72);
+        case 9: { // Seed of Life + Star Lattice (replaces basic thin orbital line!)
+            float h4 = hash11(di * 6.13);
+            uint pick = uint(h4 * 3.0);
+            if (pick == 0) {
+                // 6 compass circles around center
+                uint cIdx = uint(h3 * 7.0);
+                float a0 = float(cIdx) * (PI / 3.0);
+                float rr = (cIdx == 0) ? 0.0 : 0.46;
+                float p = h1 * 2.0 * PI;
+                return float3(cos(a0) * rr + cos(p) * 0.46, sin(a0) * rr + sin(p) * 0.46, (h2 - 0.5) * 0.16);
+            } else if (pick == 1) {
+                // Delicate outer spherical shell
+                float y = 1.0 - 2.0 * h1;
+                float r = sqrt(max(0.0, 1.0 - y * y));
+                float th = h2 * 2.0 * PI;
+                return float3(cos(th) * r, y, sin(th) * r) * 0.96;
+            } else {
+                // Interlacing dual harmonic rings tilted in 3D
+                float a = h1 * 2.0 * PI;
+                float tilt = (h2 > 0.5) ? (PI / 4.0) : (-PI / 4.0);
+                float r = 0.88;
+                return float3(cos(a) * r, sin(a) * cos(tilt) * r, sin(a) * sin(tilt) * r);
+            }
         }
         case 10: { // Apex Pyramid
             float level = pow(h1, 0.58);
@@ -226,10 +251,28 @@ static float3 sampleSacredForm(uint form, uint id, uint count, float u, float t,
             float th = h2 * 2.0 * PI;
             return float3(cos(th) * rad, sin(rad * 11.0 - t * 1.4) * 0.22, sin(th) * rad);
         }
-        case 21: { // Metatron Ring
-            float ring = float(id % 12) / 12.0 * 2.0 * PI;
-            float rad = 0.20 + h1 * 0.94;
-            return float3(cos(ring) * rad, sin(ring) * rad, cos(rad * 6.0) * 0.22);
+        case 21: { // True Metatron's Cube (13 Fruit of Life spheres + ALL 78 sacred connecting vectors!)
+            float h4 = hash11(di * 7.19);
+            // 13 Fruit of Life centers
+            float3 centers[13];
+            centers[0] = float3(0.0, 0.0, 0.0);
+            for (int k = 0; k < 6; ++k) {
+                float a = float(k) * (PI / 3.0);
+                centers[1 + k] = float3(cos(a) * 0.44, sin(a) * 0.44, 0.14 * sin(float(k) * 1.0));
+                centers[7 + k] = float3(cos(a) * 0.88, sin(a) * 0.88, -0.14 * sin(float(k) * 1.0));
+            }
+            if (h4 < 0.42) {
+                // 13 luminous compass circles
+                int c = int(h3 * 13.0) % 13;
+                float p = h1 * 2.0 * PI;
+                return centers[c] + float3(cos(p) * 0.22, sin(p) * 0.22, 0.0);
+            } else {
+                // Sacred vectors connecting ALL pairs of centers (complete, zero missing edges!)
+                int iA = int(h2 * 13.0) % 13;
+                int iB = int(h3 * 12.0) % 12;
+                if (iB >= iA) iB += 1;
+                return mix(centers[iA], centers[iB], h1);
+            }
         }
         case 22: { // Lissajous Cage
             float p = u * 12.0 * PI;
@@ -241,109 +284,108 @@ static float3 sampleSacredForm(uint form, uint id, uint count, float u, float t,
             float gy = sin(sqrt(gx * gx + gz * gz) * 5.0 - t * 0.9) * 0.14;
             return float3(gx, gy, gz);
         }
-        case 24: { // 4D Hypercube (Tesseract) rotating through W-axis!
-            // 16 vertices of a 4D hypercube, edges connect vertices differing in 1 bit
-            uint edgeIdx = id % 32;
-            uint v0 = 0, v1 = 0;
-            uint axis = edgeIdx / 8;
-            uint rem = edgeIdx % 8;
-            // Insert 0/1 at bit position `axis`
+        case 24: { // 4D Hypercube (Tesseract) — ALL 32 edges uniformly sampled via hash!
+            uint edgeIdx = uint(hash11(di * 8.11) * 32.0) % 32u;
+            uint axis = edgeIdx / 8u;
+            uint rem = edgeIdx % 8u;
             uint maskLow = (1u << axis) - 1u;
-            v0 = ((rem & ~maskLow) << 1) | (rem & maskLow);
-            v1 = v0 | (1u << axis);
+            uint v0 = ((rem & ~maskLow) << 1) | (rem & maskLow);
+            uint v1 = v0 | (1u << axis);
 
             float4 p0 = float4((v0 & 1u) ? 1.0 : -1.0, (v0 & 2u) ? 1.0 : -1.0, (v0 & 4u) ? 1.0 : -1.0, (v0 & 8u) ? 1.0 : -1.0);
             float4 p1 = float4((v1 & 1u) ? 1.0 : -1.0, (v1 & 2u) ? 1.0 : -1.0, (v1 & 4u) ? 1.0 : -1.0, (v1 & 8u) ? 1.0 : -1.0);
             float4 p4 = mix(p0, p1, h1);
 
-            // Smooth 4D rotation in XW and ZW planes!
-            float a = t * 0.42;
+            float a = t * 0.36;
             float c = cos(a), s = sin(a);
             float nx = p4.x * c - p4.w * s;
             float nw = p4.x * s + p4.w * c;
             p4.x = nx; p4.w = nw;
 
-            float b = t * 0.28 + evo * 0.5;
+            float b = t * 0.24 + evo * 0.4;
             float cb = cos(b), sb = sin(b);
             float nz = p4.z * cb - p4.w * sb;
             nw = p4.z * sb + p4.w * cb;
             p4.z = nz; p4.w = nw;
 
-            float wProj = 1.65 / max(0.65, 2.55 - p4.w * 0.68);
-            return p4.xyz * wProj * 0.68;
+            float wProj = 1.68 / max(0.68, 2.55 - p4.w * 0.65);
+            return p4.xyz * wProj * 0.66;
         }
-        case 25: { // Cube inside Sphere
-            if (id % 2 == 0) {
-                // Wireframe cube (12 edges)
-                uint edge = id % 12;
+        case 25: { // Complete Cube inside Sphere (ALL 12 edges present!)
+            float h4 = hash11(di * 9.07);
+            if (h4 < 0.52) {
+                uint edge = uint(h3 * 12.0) % 12u;
                 float s = h1 * 2.0 - 1.0;
                 float3 p = float3(0.0);
-                if (edge < 4) {
+                if (edge < 4u) {
                     p = float3(s, (edge & 1u) ? 1.0 : -1.0, (edge & 2u) ? 1.0 : -1.0);
-                } else if (edge < 8) {
-                    uint e = edge - 4;
+                } else if (edge < 8u) {
+                    uint e = edge - 4u;
                     p = float3((e & 1u) ? 1.0 : -1.0, s, (e & 2u) ? 1.0 : -1.0);
                 } else {
-                    uint e = edge - 8;
+                    uint e = edge - 8u;
                     p = float3((e & 1u) ? 1.0 : -1.0, (e & 2u) ? 1.0 : -1.0, s);
                 }
-                return p * 0.58;
+                return p * 0.62;
             } else {
-                // Outer celestial sphere
                 float y = 1.0 - 2.0 * h1;
                 float r = sqrt(max(0.0, 1.0 - y * y));
                 float th = h2 * 2.0 * PI;
-                return float3(cos(th) * r, y, sin(th) * r) * 1.08;
+                return float3(cos(th) * r, y, sin(th) * r) * 1.10;
             }
         }
-        case 26: { // Inner Cube inside Pyramid
-            if (id % 5 < 2) {
-                // Floating inner wireframe cube
-                uint edge = id % 12;
+        case 26: { // Complete Inner Cube inside Pyramid (ALL 12 cube edges + ALL 8 pyramid edges!)
+            float h4 = hash11(di * 6.77);
+            if (h4 < 0.44) {
+                uint edge = uint(h3 * 12.0) % 12u;
                 float s = h1 * 2.0 - 1.0;
                 float3 p = float3(0.0);
-                if (edge < 4) p = float3(s, (edge & 1u) ? 1.0 : -1.0, (edge & 2u) ? 1.0 : -1.0);
-                else if (edge < 8) { uint e = edge - 4; p = float3((e & 1u) ? 1.0 : -1.0, s, (e & 2u) ? 1.0 : -1.0); }
-                else { uint e = edge - 8; p = float3((e & 1u) ? 1.0 : -1.0, (e & 2u) ? 1.0 : -1.0, s); }
-                return p * 0.34 + float3(0.0, 0.22, 0.0);
+                if (edge < 4u) p = float3(s, (edge & 1u) ? 1.0 : -1.0, (edge & 2u) ? 1.0 : -1.0);
+                else if (edge < 8u) { uint e = edge - 4u; p = float3((e & 1u) ? 1.0 : -1.0, s, (e & 2u) ? 1.0 : -1.0); }
+                else { uint e = edge - 8u; p = float3((e & 1u) ? 1.0 : -1.0, (e & 2u) ? 1.0 : -1.0, s); }
+                return p * 0.36 + float3(0.0, 0.24, 0.0);
             } else {
-                // Enclosing pyramid
-                float level = pow(h1, 0.55);
-                int edge = int(id % 4);
-                float sidePos = h2 * 2.0 - 1.0;
-                float r = level * 1.02;
-                float px = 0.0, pz = 0.0;
-                if (edge == 0) { px = sidePos * r; pz = -r; }
-                else if (edge == 1) { px = r; pz = sidePos * r; }
-                else if (edge == 2) { px = sidePos * r; pz = r; }
-                else { px = -r; pz = sidePos * r; }
-                return float3(px, level * 1.5 - 0.72, pz);
+                float3 apex = float3(0.0, -0.78, 0.0);
+                float3 base[4] = {
+                    float3(-0.98, 0.78, -0.98),
+                    float3( 0.98, 0.78, -0.98),
+                    float3( 0.98, 0.78,  0.98),
+                    float3(-0.98, 0.78,  0.98)
+                };
+                uint pe = uint(h3 * 8.0) % 8u;
+                if (pe < 4u) return mix(apex, base[pe], h1);
+                return mix(base[pe - 4u], base[(pe - 3u) % 4u], h1);
             }
         }
-        default: { // Platonic Nest (Tetrahedron -> Cube -> Octahedron -> Sphere!)
-            uint layerPick = id % 4;
-            if (layerPick == 0) {
-                // Inner Tetrahedron
-                int face = int(id % 4);
-                float s1 = 1.0 - sqrt(h1), s2 = sqrt(h1) * (1.0 - h2), s3 = sqrt(h1) * h2;
+        default: { // Complete Platonic Nest (Tetrahedron -> Cube -> Octahedron -> Celestial Sphere!)
+            float h4 = hash11(di * 4.91);
+            if (h4 < 0.22) {
+                // Inner Tetrahedron (ALL 6 edges!)
                 float3 v[4] = { float3(1,1,1), float3(-1,-1,1), float3(-1,1,-1), float3(1,-1,-1) };
-                return (v[face] * s1 + v[(face + 1) % 4] * s2 + v[(face + 2) % 4] * s3) * 0.32;
-            } else if (layerPick == 1) {
-                // Second layer: Wireframe Cube
-                uint edge = id % 12;
+                uint te = uint(h3 * 6.0) % 6u;
+                uint iA = (te < 3u) ? 0u : ((te < 5u) ? 1u : 2u);
+                uint iB = (te == 0u) ? 1u : ((te == 1u) ? 2u : ((te == 2u) ? 3u : ((te == 3u) ? 2u : 3u)));
+                return mix(v[iA], v[iB], h1) * 0.36;
+            } else if (h4 < 0.52) {
+                // Complete Wireframe Cube (ALL 12 edges!)
+                uint edge = uint(h3 * 12.0) % 12u;
                 float s = h1 * 2.0 - 1.0;
                 float3 p = float3(0.0);
-                if (edge < 4) p = float3(s, (edge & 1u) ? 1.0 : -1.0, (edge & 2u) ? 1.0 : -1.0);
-                else if (edge < 8) { uint e = edge - 4; p = float3((e & 1u) ? 1.0 : -1.0, s, (e & 2u) ? 1.0 : -1.0); }
-                else { uint e = edge - 8; p = float3((e & 1u) ? 1.0 : -1.0, (e & 2u) ? 1.0 : -1.0, s); }
-                return p * 0.56;
-            } else if (layerPick == 2) {
-                // Third layer: Octahedron
-                float sx = (id % 2 == 0) ? 1.0 : -1.0;
-                float sy = ((id / 2) % 2 == 0) ? 1.0 : -1.0;
-                float sz = ((id / 4) % 2 == 0) ? 1.0 : -1.0;
-                float s = max(0.001, h1 + h2 + h3);
-                return float3((h1 / s) * sx, (h2 / s) * sy, (h3 / s) * sz) * 0.88;
+                if (edge < 4u) p = float3(s, (edge & 1u) ? 1.0 : -1.0, (edge & 2u) ? 1.0 : -1.0);
+                else if (edge < 8u) { uint e = edge - 4u; p = float3((e & 1u) ? 1.0 : -1.0, s, (e & 2u) ? 1.0 : -1.0); }
+                else { uint e = edge - 8u; p = float3((e & 1u) ? 1.0 : -1.0, (e & 2u) ? 1.0 : -1.0, s); }
+                return p * 0.58;
+            } else if (h4 < 0.78) {
+                // Complete Octahedron (ALL 12 edges!)
+                float3 v[6] = {
+                    float3( 1,0,0), float3(-1,0,0),
+                    float3( 0,1,0), float3( 0,-1,0),
+                    float3( 0,0,1), float3( 0,0,-1)
+                };
+                uint oe = uint(h3 * 12.0) % 12u;
+                uint iA = (oe < 4u) ? 2u : ((oe < 8u) ? 3u : ((oe < 10u) ? 0u : 1u));
+                uint iB = (oe < 4u) ? ((oe < 2u) ? oe : oe + 2u) : ((oe < 8u) ? ((oe < 6u) ? (oe - 4u) : oe - 2u) : (4u + (oe % 2u)));
+                return mix(v[iA], v[iB], h1) * 0.92;
             } else {
                 // Outer Celestial Sphere
                 float y = 1.0 - 2.0 * h1;
