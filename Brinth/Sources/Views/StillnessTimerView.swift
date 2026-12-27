@@ -9,6 +9,8 @@ struct StillnessTimerView: View {
     @State private var timer: Timer?
     @State private var audio = AmbientAudioEngine()
     @State private var showVisualizer = true
+    @State private var showTimeOverlay = true
+    @State private var peekWorkItem: DispatchWorkItem?
     @State private var sessionOrder: [SacredGeometryForm] = SacredGeometryForm.allCases.shuffled()
     @State private var sessionSeed: Double = Double.random(in: 0...1000)
 
@@ -20,11 +22,15 @@ struct StillnessTimerView: View {
         return 1.0 - (Double(remainingSeconds) / total)
     }
 
+    private var timerVisible: Bool {
+        !isRunning || !showVisualizer || showTimeOverlay
+    }
+
     var body: some View {
         ZStack {
             if showVisualizer {
                 RadialGradient(
-                    colors: [Color.black.opacity(0.32), Color.black.opacity(0.14), .clear],
+                    colors: [Color.black.opacity(0.34), Color.black.opacity(0.14), .clear],
                     center: UnitPoint(x: 0.5, y: 0.45),
                     startRadius: 20,
                     endRadius: 340
@@ -33,13 +39,18 @@ struct StillnessTimerView: View {
                 .allowsHitTesting(false)
 
                 MetalPointCloudView(
-                    breathScale: isRunning ? 0.84 : 0.76,
+                    breathScale: isRunning ? 0.86 : 0.76,
                     isRunning: false,
                     world: store.selectedWorld,
                     sessionOrder: sessionOrder,
                     sessionSeed: sessionSeed
                 )
                 .ignoresSafeArea()
+                .onTapGesture {
+                    if isRunning {
+                        flashCountdown(duration: 3.5)
+                    }
+                }
             }
 
             VStack(spacing: 0) {
@@ -48,7 +59,7 @@ struct StillnessTimerView: View {
                         Text("Stillness")
                             .font(BrinthTheme.serif(30, weight: .regular))
                             .foregroundStyle(BrinthTheme.inkPrimary)
-                        Text("Unstructured quiet time")
+                        Text(isRunning && showVisualizer ? "Tap to peek time" : "Unstructured quiet time")
                             .font(BrinthTheme.sans(12, weight: .medium))
                             .tracking(1.0)
                             .textCase(.uppercase)
@@ -79,37 +90,60 @@ struct StillnessTimerView: View {
 
                 Spacer()
 
-                ZStack {
-                    Circle()
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 2)
-                        .frame(width: 240, height: 240)
-
-                    Circle()
-                        .trim(from: 0, to: isRunning ? progress : 1.0)
-                        .stroke(
-                            store.selectedWorld.accentColor.opacity(isRunning ? 0.85 : 0.28),
-                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 240, height: 240)
-                        .animation(.linear(duration: 0.4), value: progress)
-
-                    VStack(spacing: 8) {
-                        Text(formatTime(isRunning ? remainingSeconds : selectedMinutes * 60))
-                            .font(BrinthTheme.serif(52, weight: .light))
+                // Fades completely away while meditating in Visual mode,
+                // then gently morphs in every minute for 4.5s (or on tap)!
+                if showVisualizer && isRunning {
+                    VStack(spacing: 6) {
+                        Text(formatTime(remainingSeconds))
+                            .font(BrinthTheme.serif(64, weight: .light))
                             .monospacedDigit()
-                            .foregroundStyle(BrinthTheme.inkPrimary)
+                            .foregroundStyle(Color.white.opacity(0.92))
+                            .shadow(color: store.selectedWorld.accentColor.opacity(0.45), radius: 22)
 
-                        HStack(spacing: 6) {
-                            Image(systemName: store.selectedSoundscape.systemImage)
-                                .font(.system(size: 12))
-                            Text(store.selectedSoundscape.name)
-                                .font(BrinthTheme.sans(12, weight: .medium))
-                        }
-                        .foregroundStyle(BrinthTheme.inkSecondary)
+                        Text(store.selectedSoundscape.name)
+                            .font(BrinthTheme.sans(11, weight: .medium))
+                            .tracking(1.4)
+                            .textCase(.uppercase)
+                            .foregroundStyle(BrinthTheme.inkSecondary)
                     }
+                    .opacity(timerVisible ? 1.0 : 0.0)
+                    .scaleEffect(timerVisible ? 1.0 : 0.90)
+                    .blur(radius: timerVisible ? 0.0 : 12.0)
+                    .animation(.easeInOut(duration: 1.4), value: timerVisible)
+                    .allowsHitTesting(false)
+                } else {
+                    ZStack {
+                        Circle()
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 2)
+                            .frame(width: 240, height: 240)
+
+                        Circle()
+                            .trim(from: 0, to: isRunning ? progress : 1.0)
+                            .stroke(
+                                store.selectedWorld.accentColor.opacity(isRunning ? 0.85 : 0.28),
+                                style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: 240, height: 240)
+                            .animation(.linear(duration: 0.4), value: progress)
+
+                        VStack(spacing: 8) {
+                            Text(formatTime(isRunning ? remainingSeconds : selectedMinutes * 60))
+                                .font(BrinthTheme.serif(52, weight: .light))
+                                .monospacedDigit()
+                                .foregroundStyle(BrinthTheme.inkPrimary)
+
+                            HStack(spacing: 6) {
+                                Image(systemName: store.selectedSoundscape.systemImage)
+                                    .font(.system(size: 12))
+                                Text(store.selectedSoundscape.name)
+                                    .font(BrinthTheme.sans(12, weight: .medium))
+                            }
+                            .foregroundStyle(BrinthTheme.inkSecondary)
+                        }
+                    }
+                    .glassCard(cornerRadius: 140, tint: store.selectedWorld.accentColor, strokeOpacity: showVisualizer ? 0.08 : 0.18)
                 }
-                .glassCard(cornerRadius: 140, tint: store.selectedWorld.accentColor, strokeOpacity: showVisualizer ? 0.10 : 0.18)
 
                 Spacer()
 
@@ -168,10 +202,25 @@ struct StillnessTimerView: View {
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            peekWorkItem?.cancel()
             if isRunning {
                 stopTimer(save: false)
             }
         }
+    }
+
+    private func flashCountdown(duration: Double) {
+        peekWorkItem?.cancel()
+        withAnimation(.easeInOut(duration: 1.1)) {
+            showTimeOverlay = true
+        }
+        let item = DispatchWorkItem {
+            withAnimation(.easeInOut(duration: 1.4)) {
+                showTimeOverlay = false
+            }
+        }
+        peekWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: item)
     }
 
     private func toggleTimer() {
@@ -182,12 +231,17 @@ struct StillnessTimerView: View {
             sessionSeed = Double.random(in: 0...1000)
             remainingSeconds = selectedMinutes * 60
             isRunning = true
+            flashCountdown(duration: 3.5)
             audio.setSoundscape(store.selectedSoundscape, swellEnabled: false)
             timer?.invalidate()
             timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
                 Task { @MainActor in
                     if remainingSeconds > 1 {
                         remainingSeconds -= 1
+                        // Gently reveal countdown every minute mark for 4.5s!
+                        if remainingSeconds % 60 == 0 || remainingSeconds == 10 {
+                            flashCountdown(duration: 4.5)
+                        }
                     } else {
                         remainingSeconds = 0
                         stopTimer(save: true)
@@ -200,6 +254,8 @@ struct StillnessTimerView: View {
     private func stopTimer(save: Bool) {
         timer?.invalidate()
         timer = nil
+        peekWorkItem?.cancel()
+        showTimeOverlay = true
         let elapsed = (selectedMinutes * 60) - remainingSeconds
         isRunning = false
         audio.pauseEngine()
