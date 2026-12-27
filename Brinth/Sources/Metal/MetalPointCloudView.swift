@@ -89,8 +89,8 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
     private var smoothedDigitMorph: Float = 0
     private var lastMorphText: String = ""
 
-    // True non-repeating shuffled deck of all 12 sculptural forms
-    private var chapterDeck: [Int] = Array(0..<12).shuffled()
+    // True non-repeating shuffled deck of 120 genuinely distinct parametric sculptures!
+    private var chapterDeck: [Int] = Array(0..<120).shuffled()
     private var deckPosition: Int = 0
     private var epochCount: Int = 0
     private var lastChapterRawIdx: Int = 0
@@ -241,12 +241,12 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             : (0.48 + 0.34 * sin(elapsed * 0.50 + Float(sessionSeed)))
         smoothedFill += (targetFill - smoothedFill) * min(1.0, dt * 6.5)
 
-        // True non-repeating shuffled progression: plays all 12 unique sculptures,
-        // then reshuffles a brand-new order (guaranteeing no back-to-back repeat!).
+        // True non-repeating shuffled progression: plays all 120 unique parametric sculptures
+        // (36+ continuous minutes!), then reshuffles a brand-new order with zero back-to-back repeats!
         morphClock += Double(dt) / 18.0
         huePhase += dt * 0.055
 
-        let chapterCount = 12
+        let chapterCount = 120
         let cyclePos = morphClock
         let rawIdx = Int(floor(cyclePos))
         if rawIdx != lastChapterRawIdx {

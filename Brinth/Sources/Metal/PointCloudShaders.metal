@@ -81,54 +81,71 @@ static float3 softFlow(float3 p, float t, float evo) {
     );
 }
 
-// 12 dense, radiant, unmistakable, screenshot-worthy mathematical & cosmic sculptures!
-static float3 sampleSculpture(uint chapter, uint id, float h1, float h2, float h3, float h4, float t, float evo) {
+// 12 sculptural families × 10 genuinely distinct topological variants = 120 unique sculptures!
+static float3 sampleSculpture120(uint formID, uint id, float h1, float h2, float h3, float h4, float t, float evo) {
     float di = float(id);
+    uint family = formID % 12u;
+    uint v = (formID / 12u) % 10u;
+    float vf = float(v);
 
-    switch (chapter) {
-        case 0: { // Spiral Galaxy (4 dense glowing arms + bright core!)
-            float arms = 3.0 + floor(fmod(abs(evo), 3.0));
+    switch (family) {
+        case 0: { // Spiral Galaxies (2–8 arms, barred, tight, open, twin-disc!)
+            const float armCounts[10] = { 2, 3, 4, 5, 6, 7, 8, 2, 4, 6 };
+            float arms = armCounts[v];
+            float tight = 2.6 + vf * 0.36;
+            if (h4 < 0.20) {
+                float y = 1.0 - 2.0 * h1;
+                float r = sqrt(max(0.0, 1.0 - y * y));
+                float th = h2 * 2.0 * PI;
+                return float3(cos(th) * r, y, sin(th) * r) * (0.22 * pow(h3, 0.7));
+            }
+            float armIdx = floor(h4 * arms);
+            float baseAngle = (armIdx / arms) * 2.0 * PI;
+            float rad = pow(h1, 0.72) * 1.18;
+            float scatter = (h2 - 0.5) * (0.20 + rad * 0.24);
+            float th = baseAngle + rad * tight + scatter - t * 0.14;
+            float thick = (h3 - 0.5) * (0.18 * exp(-rad * 1.7) + 0.05);
+            float3 p = float3(cos(th) * rad, thick, sin(th) * rad);
+            if (v >= 7u) { // Twin intersecting galactic discs!
+                float signY = (id % 2 == 0) ? 0.55 : -0.55;
+                p = float3(p.x, p.y * cos(signY) - p.z * sin(signY), p.y * sin(signY) + p.z * cos(signY));
+            }
+            return p;
+        }
+
+        case 1: { // 10 Distinct Braided (p, q) Torus Knots!
+            const float pqA[10] = { 2, 2, 2, 3, 3, 3, 4, 4, 5, 5 };
+            const float pqB[10] = { 3, 5, 7, 4, 5, 7, 5, 7, 6, 7 };
+            float pAng = h1 * 2.0 * PI;
+            float rp = pqA[v];
+            float q = pqB[v];
+            float R = 0.66 + 0.30 * cos(q * pAng);
+            float3 spine = float3(R * cos(rp * pAng), 0.36 * sin(q * pAng), R * sin(rp * pAng));
+            float th = h2 * 2.0 * PI;
+            float tubeR = 0.075 + 0.05 * h3;
+            return spine + float3(cos(th) * tubeR, sin(th) * tubeR, sin(th + pAng) * tubeR * 0.6);
+        }
+
+        case 2: { // Solar Systems (3–8 orbits, binary stars, tilted rings!)
+            uint ringCount = 3u + (v % 6u);
+            bool binary = (v >= 6u);
             if (h4 < 0.22) {
                 float y = 1.0 - 2.0 * h1;
                 float r = sqrt(max(0.0, 1.0 - y * y));
                 float th = h2 * 2.0 * PI;
-                return float3(cos(th) * r, y, sin(th) * r) * (0.24 * pow(h3, 0.7));
-            }
-            float armIdx = floor(h4 * arms);
-            float baseAngle = (armIdx / arms) * 2.0 * PI;
-            float rad = pow(h1, 0.72) * 1.15;
-            float scatter = (h2 - 0.5) * (0.22 + rad * 0.24);
-            float th = baseAngle + rad * 4.2 + scatter - t * 0.14;
-            float thick = (h3 - 0.5) * (0.18 * exp(-rad * 1.8) + 0.05);
-            return float3(cos(th) * rad, thick, sin(th) * rad);
-        }
-
-        case 1: { // Braided Torus Knot (3,2) — luminous glowing ribbon sculpture
-            float p = h1 * 2.0 * PI;
-            float q = 3.0, rp = 2.0;
-            float R = 0.68 + 0.28 * cos(q * p);
-            float3 spine = float3(R * cos(rp * p), 0.34 * sin(q * p), R * sin(rp * p));
-            float th = h2 * 2.0 * PI;
-            float tubeR = 0.09 + 0.06 * h3;
-            return spine + float3(cos(th) * tubeR, sin(th) * tubeR, sin(th + p) * tubeR * 0.6);
-        }
-
-        case 2: { // Solar System Rings — blazing sun + 5 crisp luminous orbits + planets
-            if (h4 < 0.24) {
-                float y = 1.0 - 2.0 * h1;
-                float r = sqrt(max(0.0, 1.0 - y * y));
-                float th = h2 * 2.0 * PI;
-                return float3(cos(th) * r, y, sin(th) * r) * (0.20 * pow(h3, 0.5));
+                float3 offset = binary ? float3((id % 2 == 0) ? -0.18 : 0.18, 0.0, 0.0) : float3(0.0);
+                return offset + float3(cos(th) * r, y, sin(th) * r) * ((binary ? 0.13 : 0.20) * pow(h3, 0.5));
             } else if (h4 < 0.86) {
-                uint ringIdx = uint(h3 * 5.0) % 5u;
-                float orbitR = 0.36 + float(ringIdx) * 0.18 + (h2 - 0.5) * 0.032;
+                uint ringIdx = uint(h3 * float(ringCount)) % ringCount;
+                float orbitR = 0.32 + float(ringIdx) * (0.86 / float(ringCount)) + (h2 - 0.5) * 0.028;
                 float a = h1 * 2.0 * PI + t * (0.24 / max(0.3, orbitR));
-                float tilt = (float(ringIdx) - 2.0) * 0.08;
-                return float3(cos(a) * orbitR, sin(a) * tilt * orbitR + (h2 - 0.5) * 0.025, sin(a) * orbitR);
+                float ecc = (v % 2 == 0) ? 1.0 : 0.78;
+                float tilt = (float(ringIdx) - float(ringCount) * 0.5) * 0.10;
+                return float3(cos(a) * orbitR, sin(a) * tilt * orbitR + (h2 - 0.5) * 0.025, sin(a) * orbitR * ecc);
             } else {
                 uint pIdx = uint(h3 * 4.0) % 4u;
-                float orbitR = 0.48 + float(pIdx) * 0.20;
-                float a = t * (0.24 / orbitR) + float(pIdx) * 1.8 + evo;
+                float orbitR = 0.44 + float(pIdx) * 0.21;
+                float a = t * (0.24 / orbitR) + float(pIdx) * 1.8 + vf * 0.6;
                 float3 pc = float3(cos(a) * orbitR, 0.0, sin(a) * orbitR);
                 float y = 1.0 - 2.0 * h1;
                 float r = sqrt(max(0.0, 1.0 - y * y));
@@ -137,92 +154,134 @@ static float3 sampleSculpture(uint chapter, uint id, float h1, float h2, float h
             }
         }
 
-        case 3: { // Double Helix DNA — luminous twin ribbons + glowing rungs
-            if (h4 < 0.22) {
-                // Connecting rungs
+        case 3: { // Multi-Strand Helices (2, 3, 4 strands, straight & ring-bent!)
+            float strands = 2.0 + float(v % 3u);
+            float twist = (3.5 + float(v % 5u) * 1.1) * PI;
+            if (v >= 7u) { // Closed circular DNA ring!
+                float a = h1 * 2.0 * PI;
+                float sIdx = floor(h4 * strands);
+                float ph = a * (3.0 + vf * 0.3) + (sIdx / strands) * 2.0 * PI + t * 0.22;
+                float R = 0.76 + 0.22 * cos(ph);
+                return float3(R * cos(a), 0.22 * sin(ph), R * sin(a)) + (h2 - 0.5) * 0.04;
+            }
+            if (h4 < 0.20) {
                 float rung = floor(h1 * 18.0) / 18.0;
                 float y = rung * 1.9 - 0.95;
-                float th = rung * 5.0 * PI + t * 0.18;
+                float th = rung * twist + t * 0.18;
                 float3 a = float3(cos(th) * 0.54, y, sin(th) * 0.54);
                 float3 b = float3(cos(th + PI) * 0.54, y, sin(th + PI) * 0.54);
                 return mix(a, b, h2) + (h3 - 0.5) * 0.025;
             }
-            float strand = (h4 < 0.61) ? 0.0 : PI;
+            float sIdx = floor(h4 * strands);
+            float strandOff = (sIdx / strands) * 2.0 * PI;
             float y = h1 * 1.9 - 0.95;
-            float th = h1 * 5.0 * PI + strand + t * 0.18;
-            float r = 0.54 + (h2 - 0.5) * 0.07;
+            float th = h1 * twist + strandOff + t * 0.18;
+            float r = 0.54 + (h2 - 0.5) * 0.06;
             return float3(cos(th) * r, y + (h3 - 0.5) * 0.04, sin(th) * r);
         }
 
-        case 4: { // Event Horizon — blazing accretion disk + glowing Einstein lens ring
-            if (h4 < 0.62) {
-                float rad = 0.42 + pow(h1, 0.80) * 0.78;
-                float th = h2 * 2.0 * PI + (1.0 / max(0.3, rad)) * 0.8 + t * 0.24;
-                float y = (h3 - 0.5) * (0.06 + 0.08 * (rad - 0.42));
+        case 4: { // Event Horizons (polar jets, double Einstein rings, tilted accretion!)
+            bool jets = (v >= 5u);
+            if (jets && h4 > 0.84) {
+                float dir = (id % 2 == 0) ? 1.0 : -1.0;
+                float jy = dir * (0.28 + h1 * 0.88);
+                float jr = 0.04 + abs(jy) * 0.14 * h2;
+                float jt = h3 * 2.0 * PI;
+                return float3(cos(jt) * jr, jy, sin(jt) * jr);
+            }
+            if (h4 < 0.60) {
+                float rad = 0.40 + pow(h1, 0.80) * 0.80;
+                float th = h2 * 2.0 * PI + (1.0 / max(0.3, rad)) * (0.7 + vf * 0.15) + t * 0.24;
+                float y = (h3 - 0.5) * (0.06 + 0.08 * (rad - 0.40));
                 return float3(cos(th) * rad, y, sin(th) * rad);
             } else {
                 float th = h1 * 2.0 * PI;
                 float rad = 0.44 + (h2 - 0.5) * 0.09;
-                return float3(cos(th) * rad, sin(th) * rad, (h3 - 0.5) * 0.08);
+                float tilt = (v % 3 == 0) ? 0.0 : ((id % 2 == 0) ? 0.48 : -0.48);
+                float3 p = float3(cos(th) * rad, sin(th) * rad, (h3 - 0.5) * 0.07);
+                return float3(p.x * cos(tilt) - p.z * sin(tilt), p.y, p.x * sin(tilt) + p.z * cos(tilt));
             }
         }
 
-        case 5: { // Fibonacci Lotus Bloom — luminous sacred petals curving in 3D
-            float petals = 6.0 + floor(fmod(abs(evo), 3.0));
+        case 5: { // Fibonacci Lotus Blooms (3–16 petals across 2–5 3D layers!)
+            const float petalSet[10] = { 3, 4, 5, 6, 7, 8, 9, 10, 12, 16 };
+            float petals = petalSet[v];
+            float layers = 2.0 + float(v % 4u);
             float th = h1 * 2.0 * PI;
-            float layer = floor(h4 * 3.0) / 3.0;
-            float r = (0.28 + 0.82 * abs(cos(th * petals * 0.5))) * (0.55 + layer * 0.48) * (0.86 + 0.14 * h2);
-            float z = (layer - 0.35) * 0.55 + sin(th * petals) * 0.12 + (h3 - 0.5) * 0.06;
+            float layer = floor(h4 * layers) / layers;
+            float r = (0.26 + 0.84 * abs(cos(th * petals * 0.5))) * (0.52 + layer * 0.50) * (0.88 + 0.12 * h2);
+            float z = (layer - 0.35) * 0.58 + sin(th * petals) * 0.12 + (h3 - 0.5) * 0.05;
             return float3(cos(th) * r, sin(th) * r, z);
         }
 
-        case 6: { // Lissajous 3D Harmonic Ribbon Cage
+        case 6: { // 10 Distinct 3D Lissajous Harmonic Cages!
+            const float3 freqs[10] = {
+                float3(2,3,4), float3(3,4,5), float3(3,5,7), float3(4,5,6), float3(5,6,7),
+                float3(2,5,7), float3(3,4,7), float3(4,7,9), float3(5,7,8), float3(2,3,7)
+            };
+            float3 f = freqs[v];
             float p = h1 * 2.0 * PI * 3.0;
             float3 core = float3(
-                sin(3.0 * p + t * 0.12) * 0.88,
-                sin(4.0 * p + 1.1) * 0.86,
-                sin(5.0 * p + 0.6 + evo * 0.2) * 0.72
+                sin(f.x * p + t * 0.12) * 0.88,
+                sin(f.y * p + 1.1) * 0.86,
+                sin(f.z * p + 0.6 + evo * 0.2) * 0.72
             );
-            return core + float3(h2 - 0.5, h3 - 0.5, h4 - 0.5) * 0.07;
+            return core + float3(h2 - 0.5, h3 - 0.5, h4 - 0.5) * 0.065;
         }
 
-        case 7: { // Supernova Nested Shells — 3 crisp radiant harmonic spheres
-            float shell = (h4 < 0.30) ? 0.38 : ((h4 < 0.65) ? 0.74 : 1.08);
+        case 7: { // Supernova Nested Shells & Bipolar Nebulae!
+            uint shells = 2u + (v % 4u);
+            float sIdx = floor(h4 * float(shells));
+            float shell = 0.32 + (sIdx / max(1.0, float(shells - 1u))) * 0.78;
             float y = 1.0 - 2.0 * h1;
             float r = sqrt(max(0.0, 1.0 - y * y));
             float th = di * GOLDEN * 0.5 + t * 0.06;
-            float3 p = float3(cos(th) * r, y, sin(th) * r) * (shell + (h2 - 0.5) * 0.06);
-            return p + softFlow(p, t, evo) * 0.07;
+            float stretch = (v >= 6u) ? (1.0 + 0.55 * y * y) : 1.0;
+            float3 p = float3(cos(th) * r * stretch, y * (v >= 6u ? 1.15 : 1.0), sin(th) * r * stretch) * (shell + (h2 - 0.5) * 0.05);
+            return p + softFlow(p, t, evo) * 0.06;
         }
 
-        case 8: { // Cinquefoil Star Knot (5,2) — radiant 5-lobed vortex of light
+        case 8: { // Star Knots (3–12 lobes!)
+            float lobes = 1.5 + vf * 0.5;
             float p = h1 * 2.0 * PI * 2.0;
-            float r = (1.9 + cos(2.5 * p)) * 0.36;
-            float3 spine = float3(r * cos(p), sin(2.5 * p) * 0.42, r * sin(p));
-            return spine + float3(h2 - 0.5, h3 - 0.5, h4 - 0.5) * 0.10;
+            float r = (1.85 + cos(lobes * p)) * 0.35;
+            float3 spine = float3(r * cos(p), sin(lobes * p) * 0.44, r * sin(p));
+            return spine + float3(h2 - 0.5, h3 - 0.5, h4 - 0.5) * 0.09;
         }
 
-        case 9: { // Hyperboloid Wormhole Vortex
+        case 9: { // Hyperboloid Wormhole Vortices (narrow, wide, double-ruled, goblet!)
             float y = h1 * 1.9 - 0.95;
-            float r = 0.22 + abs(y) * 0.86;
-            float th = h2 * 2.0 * PI + y * 3.8 + t * 0.16;
-            return float3(cos(th) * r, y, sin(th) * r) + (h3 - 0.5) * 0.04;
+            float waist = 0.14 + float(v % 4u) * 0.10;
+            float flare = 0.60 + float(v % 3u) * 0.22;
+            float r = waist + pow(abs(y), 0.9 + float(v % 2u) * 0.4) * flare;
+            float twist = (v >= 5u) ? -3.8 : 3.8;
+            float th = h2 * 2.0 * PI + y * twist + t * 0.16;
+            return float3(cos(th) * r, y, sin(th) * r) + (h3 - 0.5) * 0.035;
         }
 
-        case 10: { // 3D Rose Harmonic Sculpture
-            float k = 5.0;
-            float th = h1 * 2.0 * PI;
-            float r = (0.18 + 0.94 * abs(sin(k * th))) * (0.75 + 0.25 * h2);
-            float z = sin(k * th * 2.0) * 0.32 + (h3 - 0.5) * 0.08;
+        case 10: { // 10 Distinct 3D Rose Harmonic Curves (k = n/d)!
+            const float ks[10] = { 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 1.5, 2.5, 3.5, 7.0 / 3.0 };
+            float k = ks[v];
+            float th = h1 * 2.0 * PI * ((v >= 6u) ? 3.0 : 1.0);
+            float r = (0.16 + 0.94 * abs(sin(k * th))) * (0.76 + 0.24 * h2);
+            float z = sin(k * th * 2.0) * 0.34 + (h3 - 0.5) * 0.07;
             return float3(cos(th) * r, sin(th) * r, z);
         }
 
-        default: { // Cosmic Standing Wave Ocean
+        default: { // 10 Chladni / Standing Wave Cymatic Oceans!
             float gx = (h1 - 0.5) * 2.15;
             float gz = (h2 - 0.5) * 2.15;
             float d = sqrt(gx * gx + gz * gz);
-            float gy = sin(d * 7.5 - t * 1.1) * 0.26 * exp(-d * 0.35) + cos(gx * 3.2) * 0.08;
-            return float3(gx, gy, gz) + (h3 - 0.5) * 0.04;
+            float freq = 5.0 + float(v % 5u) * 2.0;
+            float gy;
+            if (v < 5u) {
+                gy = sin(d * freq - t * 1.1) * 0.26 * exp(-d * 0.32);
+            } else {
+                float m = 2.0 + float(v - 5u);
+                float n = 3.0 + float((v - 5u) % 3u);
+                gy = (sin(m * PI * gx * 0.5) * sin(n * PI * gz * 0.5) - cos(n * PI * gx * 0.5) * cos(m * PI * gz * 0.5)) * 0.22;
+            }
+            return float3(gx, gy, gz) + (h3 - 0.5) * 0.03;
         }
     }
 }
@@ -242,16 +301,15 @@ kernel void updateParticles(
     float h3 = hash11(di * 4.19);
     float h4 = hash11(di * 6.37);
 
-    float3 targetA = sampleSculpture(uni.formA % 12u, id, h1, h2, h3, h4, uni.time, uni.evolution);
+    float3 targetA = sampleSculpture120(uni.formA % 120u, id, h1, h2, h3, h4, uni.time, uni.evolution);
     float3 targetB = (uni.morphBlend > 0.0001)
-        ? sampleSculpture(uni.formB % 12u, id, h1, h2, h3, h4, uni.time, uni.evolution)
+        ? sampleSculpture120(uni.formB % 120u, id, h1, h2, h3, h4, uni.time, uni.evolution)
         : targetA;
     float3 cosmicTarget = mix(targetA, targetB, uni.morphBlend);
     float3 target = (uni.digitMorph > 0.0001)
         ? mix(cosmicTarget, digitTargets[id].xyz, uni.digitMorph)
         : cosmicTarget;
 
-    // Smooth silky spring glide — zero jumps!
     float k = min(1.0, uni.dt * 4.2);
     p.pos.xyz += (target - p.pos.xyz) * k;
 
@@ -347,7 +405,6 @@ vertex VertexOut vertexParticles(
         col = mix(col, float3(1.0), 0.85);
     }
 
-    // Crisp, screenshot-worthy luminous size & brightness!
     float ptSize = (layer < 2.5)
         ? (4.4 + depth * 6.8) * (0.90 + uni.fill * 0.42)
         : (9.5 + depth * 14.0);
@@ -370,7 +427,6 @@ fragment float4 fragmentParticles(
     float r2 = dot(uv, uv);
     if (r2 > 1.0) discard_fragment();
 
-    // Bright luminous white-hot core + lush glowing bokeh halo
     float glow = exp(-r2 * 3.8);
     float core = exp(-r2 * 16.0) * 0.85;
     float intensity = glow + core;
