@@ -34,8 +34,7 @@ struct VertexOut {
 };
 
 constant float PI = 3.14159265359;
-constant float GOLDEN_ANGLE = 2.39996322973;
-constant float PHI = 1.61803398875;
+constant float GOLDEN = 2.39996322973;
 
 static float hash11(float p) {
     p = fract(p * 0.1031);
@@ -55,12 +54,12 @@ static float3 paletteColor(float phase) {
     int idx = int(floor(scaled)) % 6;
     float t = smoothStepVal(0.0, 1.0, fract(scaled));
 
-    float3 c0 = float3(0.45, 0.96, 0.90); // sea-glass cyan
-    float3 c1 = float3(0.58, 0.80, 1.00); // glacier sky
-    float3 c2 = float3(0.78, 0.68, 1.00); // opal lavender
-    float3 c3 = float3(1.00, 0.70, 0.82); // twilight rose
-    float3 c4 = float3(1.00, 0.88, 0.58); // champagne gold
-    float3 c5 = float3(0.48, 0.95, 0.76); // aurora emerald
+    float3 c0 = float3(0.42, 0.92, 0.92); // cosmic sea-glass cyan
+    float3 c1 = float3(0.56, 0.74, 1.00); // deep nebula blue
+    float3 c2 = float3(0.76, 0.60, 1.00); // ethereal violet mist
+    float3 c3 = float3(1.00, 0.66, 0.78); // stellar rose nebula
+    float3 c4 = float3(1.00, 0.85, 0.56); // golden protostar amber
+    float3 c5 = float3(0.46, 0.94, 0.76); // aurora emerald
 
     float3 a = c0, b = c1;
     if (idx == 0) { a = c0; b = c1; }
@@ -73,180 +72,177 @@ static float3 paletteColor(float phase) {
     return mix(a, b, t);
 }
 
-// MARK: - Exact Inscribed Geometric Primitives (Every solid mathematically seated inside the unit sphere!)
-
-static float3 sampleSphere(float r, float h1, float h2) {
-    float y = 1.0 - 2.0 * h1;
-    float rad = sqrt(max(0.0, 1.0 - y * y));
-    float th = h2 * 2.0 * PI;
-    return float3(cos(th) * rad, y, sin(th) * rad) * r;
+// Soft organic 3D curl-like flow field so dust ALWAYS drifts amorphously like real nebula gas
+static float3 nebulaDrift(float3 p, float t, float evo) {
+    float f = 1.65 + 0.35 * sin(evo * 0.4);
+    float dx = sin(p.y * f + t * 0.28 + evo) * cos(p.z * 1.4 - t * 0.19);
+    float dy = sin(p.z * f + t * 0.24 - evo * 0.7) * cos(p.x * 1.3 + t * 0.22);
+    float dz = sin(p.x * f - t * 0.21 + evo * 0.5) * cos(p.y * 1.5 + t * 0.25);
+    return float3(dx, dy, dz);
 }
 
-static float3 sampleTetrahedron(float r, bool dual, float h1, float h3) {
-    float s = dual ? -1.0 : 1.0;
-    float3 v[4] = {
-        normalize(float3( 1,  s,  1)) * r,
-        normalize(float3(-1, -s,  1)) * r,
-        normalize(float3(-1,  s, -1)) * r,
-        normalize(float3( 1, -s, -1)) * r
-    };
-    uint e = uint(h3 * 6.0) % 6u;
-    uint a = (e < 3u) ? 0u : ((e < 5u) ? 1u : 2u);
-    uint b = (e == 0u) ? 1u : ((e == 1u) ? 2u : ((e == 2u) ? 3u : ((e == 3u) ? 2u : 3u)));
-    return mix(v[a], v[b], h1);
-}
-
-static float3 sampleCube(float r, float h1, float h3) {
-    // 8 vertices at (+/-1, +/-1, +/-1) / sqrt(3) * r -> EXACTLY inscribed on sphere radius r!
-    float halfSide = r / sqrt(3.0);
-    uint edge = uint(h3 * 12.0) % 12u;
-    float s = h1 * 2.0 - 1.0;
-    float3 p;
-    if (edge < 4u) {
-        p = float3(s, (edge & 1u) ? 1.0 : -1.0, (edge & 2u) ? 1.0 : -1.0);
-    } else if (edge < 8u) {
-        uint e = edge - 4u;
-        p = float3((e & 1u) ? 1.0 : -1.0, s, (e & 2u) ? 1.0 : -1.0);
+// Sparse delicate cube/sphere echo woven softly INSIDE cosmic mist (never harsh solid lines!)
+static float3 sampleSparseSacredEcho(float h1, float h2, float h3, float h4) {
+    if (h4 < 0.74) {
+        // 74% remains vast amorphous misty sphere dust!
+        float y = 1.0 - 2.0 * h1;
+        float r = sqrt(max(0.0, 1.0 - y * y));
+        float th = h2 * 2.0 * PI;
+        float shell = 0.55 + 0.65 * pow(h3, 0.7);
+        return float3(cos(th) * r, y, sin(th) * r) * shell;
     } else {
-        uint e = edge - 8u;
-        p = float3((e & 1u) ? 1.0 : -1.0, (e & 2u) ? 1.0 : -1.0, s);
+        // Subtle whispering 12-edge cube of stardust floating softly inside the nebula
+        float halfSide = 0.58;
+        uint edge = uint(h3 * 12.0) % 12u;
+        float s = h1 * 2.0 - 1.0;
+        float3 p;
+        if (edge < 4u) p = float3(s, (edge & 1u) ? 1.0 : -1.0, (edge & 2u) ? 1.0 : -1.0);
+        else if (edge < 8u) { uint e = edge - 4u; p = float3((e & 1u) ? 1.0 : -1.0, s, (e & 2u) ? 1.0 : -1.0); }
+        else { uint e = edge - 8u; p = float3((e & 1u) ? 1.0 : -1.0, (e & 2u) ? 1.0 : -1.0, s); }
+        // Gentle scatter so it feels ethereal & misty, NOT a rigid CAD drawing
+        return p * halfSide + float3(h2 - 0.5, h4 - 0.87, h1 - 0.5) * 0.08;
     }
-    return p * halfSide;
 }
 
-static float3 sampleOctahedron(float r, float h1, float h3) {
-    // Exact dual of the Cube: 6 vertices at +/-X, +/-Y, +/-Z axes (face centers of the Cube!)
-    float3 v[6] = {
-        float3( r, 0, 0), float3(-r, 0, 0),
-        float3( 0, r, 0), float3( 0,-r, 0),
-        float3( 0, 0, r), float3( 0, 0,-r)
-    };
-    uint e = uint(h3 * 12.0) % 12u;
-    uint a, b;
-    if (e == 0u)      { a = 2; b = 0; }
-    else if (e == 1u) { a = 2; b = 1; }
-    else if (e == 2u) { a = 2; b = 4; }
-    else if (e == 3u) { a = 2; b = 5; }
-    else if (e == 4u) { a = 3; b = 0; }
-    else if (e == 5u) { a = 3; b = 1; }
-    else if (e == 6u) { a = 3; b = 4; }
-    else if (e == 7u) { a = 3; b = 5; }
-    else if (e == 8u) { a = 0; b = 4; }
-    else if (e == 9u) { a = 4; b = 1; }
-    else if (e == 10u){ a = 1; b = 5; }
-    else              { a = 5; b = 0; }
-    return mix(v[a], v[b], h1);
-}
+// MARK: - The Story of the Universe (12 Amorphous, Flowing, Non-Repeating Cosmic Chapters)
+static float3 sampleUniverseChapter(uint chapter, uint id, float h1, float h2, float h3, float h4, float t, float evo) {
+    float di = float(id);
 
-static float3 sampleIcosahedron(float r, float h1, float h3) {
-    // Exact 12 vertices of regular Icosahedron from 3 orthogonal golden rectangles
-    float3 v[12] = {
-        normalize(float3( 0,  1,  PHI)) * r, normalize(float3( 0, -1,  PHI)) * r,
-        normalize(float3( 0,  1, -PHI)) * r, normalize(float3( 0, -1, -PHI)) * r,
-        normalize(float3( 1,  PHI,  0)) * r, normalize(float3(-1,  PHI,  0)) * r,
-        normalize(float3( 1, -PHI,  0)) * r, normalize(float3(-1, -PHI,  0)) * r,
-        normalize(float3( PHI,  0,  1)) * r, normalize(float3(-PHI,  0,  1)) * r,
-        normalize(float3( PHI,  0, -1)) * r, normalize(float3(-PHI,  0, -1)) * r
-    };
-    const uint2 edges[30] = {
-        {0,1},{0,4},{0,5},{0,8},{0,9},
-        {1,6},{1,7},{1,8},{1,9},
-        {2,3},{2,4},{2,5},{2,10},{2,11},
-        {3,6},{3,7},{3,10},{3,11},
-        {4,5},{4,8},{4,10},
-        {5,9},{5,11},
-        {6,7},{6,8},{6,10},
-        {7,9},{7,11},
-        {8,10},{9,11}
-    };
-    uint idx = uint(h3 * 30.0) % 30u;
-    uint2 e = edges[idx];
-    return mix(v[e.x], v[e.y], h1);
-}
-
-static float3 sampleDodecahedron(float r, float h1, float h3) {
-    // Exact 20 vertices of regular Dodecahedron: 8 cube corners + 12 golden rectangle points
-    float ip = 1.0 / PHI;
-    float3 v[20] = {
-        normalize(float3( 1,  1,  1)) * r, normalize(float3( 1,  1, -1)) * r,
-        normalize(float3( 1, -1,  1)) * r, normalize(float3( 1, -1, -1)) * r,
-        normalize(float3(-1,  1,  1)) * r, normalize(float3(-1,  1, -1)) * r,
-        normalize(float3(-1, -1,  1)) * r, normalize(float3(-1, -1, -1)) * r,
-        normalize(float3( 0,  ip,  PHI)) * r, normalize(float3( 0, -ip,  PHI)) * r,
-        normalize(float3( 0,  ip, -PHI)) * r, normalize(float3( 0, -ip, -PHI)) * r,
-        normalize(float3( ip,  PHI,  0)) * r, normalize(float3(-ip,  PHI,  0)) * r,
-        normalize(float3( ip, -PHI,  0)) * r, normalize(float3(-ip, -PHI,  0)) * r,
-        normalize(float3( PHI,  0,  ip)) * r, normalize(float3( PHI,  0, -ip)) * r,
-        normalize(float3(-PHI,  0,  ip)) * r, normalize(float3(-PHI,  0, -ip)) * r
-    };
-    const uint2 edges[30] = {
-        {8,9},{10,11},{12,13},{14,15},{16,17},{18,19},
-        {0,8},{0,12},{0,16},{1,10},{1,12},{1,17},
-        {2,9},{2,14},{2,16},{3,11},{3,14},{3,17},
-        {4,8},{4,13},{4,18},{5,10},{5,13},{5,19},
-        {6,9},{6,15},{6,18},{7,11},{7,15},{7,19}
-    };
-    uint idx = uint(h3 * 30.0) % 30u;
-    uint2 e = edges[idx];
-    return mix(v[e.x], v[e.y], h1);
-}
-
-// MARK: - Continuous Sacred Genesis Progression (Each stage builds directly upon the previous!)
-static float3 sampleGenesisStage(uint stage, uint id, float h1, float h2, float h3, float h4) {
-    // True geometric nesting radii:
-    //   Outer Sphere:       R = 1.04
-    //   Dodecahedron:       R = 0.96
-    //   Icosahedron:        R = 0.86
-    //   Cube:               R = 0.84 (edge = 0.97) -> inscribed inside sphere!
-    //   Star Tetrahedron:   R = 0.84 (shares the EXACT 8 vertices of the Cube!)
-    //   Octahedron:         R = 0.485 (exact face centers of the Cube = R_cube / sqrt(3)!)
-    switch (stage) {
-        case 0: // Stage 1: The Monad — Pure breathing luminous sphere
-            return sampleSphere(1.02, h1, h2);
-
-        case 1: { // Stage 2: Vesica Piscis — Compass bisects the sphere into twin interlocked orbs
-            float side = (h4 < 0.5) ? -0.44 : 0.44;
-            return sampleSphere(0.76, h1, h2) + float3(side, 0.0, 0.0);
+    switch (chapter) {
+        case 0: { // Quantum Foam — Sparse infinite shimmering field
+            float r = pow(h1, 0.45) * 1.45;
+            float y = 1.0 - 2.0 * h2;
+            float ring = sqrt(max(0.0, 1.0 - y * y));
+            float th = h3 * 2.0 * PI + t * 0.05;
+            float3 p = float3(cos(th) * ring, y, sin(th) * ring) * r;
+            return p + nebulaDrift(p, t, evo) * 0.22;
         }
 
-        case 2: // Stage 3: Outer Sphere + First Tetrahedron (Fire) emerging within
-            if (h4 < 0.52) return sampleSphere(1.04, h1, h2);
-            return sampleTetrahedron(1.04, false, h1, h3);
+        case 1: { // First Light (Inflation) — Soft luminous expanding mist cloud
+            float y = 1.0 - 2.0 * h1;
+            float ring = sqrt(max(0.0, 1.0 - y * y));
+            float th = di * GOLDEN * 0.5 + evo * 0.2;
+            float rad = 0.18 + pow(h2, 0.55) * 1.12;
+            float3 p = float3(cos(th) * ring, y, sin(th) * ring) * rad;
+            return p + nebulaDrift(p * 1.2, t, evo) * 0.18;
+        }
 
-        case 3: // Stage 4: Star Tetrahedron (Merkaba) — Dual tetrahedron blooms inside the sphere
-            if (h4 < 0.36) return sampleSphere(1.04, h1, h2);
-            if (h4 < 0.68) return sampleTetrahedron(1.04, false, h1, h3);
-            return sampleTetrahedron(1.04, true, h1, h3);
+        case 2: { // Primordial Nebula — Vast billowing amorphous 3D clouds
+            float3 seedPos = float3((h1 - 0.5) * 2.2, (h2 - 0.5) * 1.7, (h3 - 0.5) * 2.0);
+            float3 flow = nebulaDrift(seedPos, t * 0.8, evo) * 0.52;
+            float r = length(seedPos + flow);
+            return (seedPos + flow) * (1.15 / max(0.75, r * 0.72));
+        }
 
-        case 4: // Stage 5: Cube (Earth) materializes directly around the 8 vertices of the Star Tetrahedron!
-            if (h4 < 0.28) return sampleSphere(1.04, h1, h2);
-            if (h4 < 0.50) return sampleTetrahedron(1.04, false, h1, h3);
-            if (h4 < 0.72) return sampleTetrahedron(1.04, true, h1, h3);
-            return sampleCube(1.04, h1, h3);
+        case 3: { // Protostar Accretion — Warm golden gas spiraling inward to a newborn core
+            float arm = h4 * 2.0 * PI;
+            float rad = pow(h1, 1.15) * 1.28;
+            float th = arm + (1.0 - rad) * 4.5 + t * 0.18;
+            float thick = (h2 - 0.5) * (0.14 + 0.42 * (1.0 - rad * 0.6));
+            float3 p = float3(cos(th) * rad, thick, sin(th) * rad);
+            return p + nebulaDrift(p, t, evo) * 0.12;
+        }
 
-        case 5: // Stage 6: Octahedron (Air) — Exact dual seated at the 6 face-centers of the Cube!
-            if (h4 < 0.26) return sampleSphere(1.04, h1, h2);
-            if (h4 < 0.58) return sampleCube(1.04, h1, h3);
-            return sampleOctahedron(1.04 / sqrt(3.0), h1, h3);
+        case 4: { // Solar System Birth — Glowing sun core + dusty orbital rings & soft planet clusters
+            if (h4 < 0.24) {
+                // Soft glowing central star
+                float y = 1.0 - 2.0 * h1;
+                float r = sqrt(max(0.0, 1.0 - y * y));
+                float th = h2 * 2.0 * PI;
+                return float3(cos(th) * r, y, sin(th) * r) * (0.14 + h3 * 0.12);
+            } else if (h4 < 0.90) {
+                // Concentric dusty protoplanetary rings (soft & misty!)
+                uint ringIdx = uint(h3 * 6.0) % 6u;
+                float orbitR = 0.34 + float(ringIdx) * 0.17 + (h2 - 0.5) * 0.08;
+                float speed = 0.22 / max(0.35, orbitR);
+                float a = h1 * 2.0 * PI + t * speed;
+                float tilt = (float(ringIdx) - 2.5) * 0.05;
+                float y = (h2 - 0.5) * 0.06 + sin(a) * tilt * orbitR;
+                return float3(cos(a) * orbitR, y, sin(a) * orbitR);
+            } else {
+                // Soft misty planet orbs drifting along the orbits
+                uint pIdx = uint(h3 * 4.0) % 4u;
+                float orbitR = 0.48 + float(pIdx) * 0.21;
+                float a = t * (0.20 / orbitR) + float(pIdx) * 1.9 + evo;
+                float3 pc = float3(cos(a) * orbitR, 0.0, sin(a) * orbitR);
+                float y = 1.0 - 2.0 * h1;
+                float r = sqrt(max(0.0, 1.0 - y * y));
+                float th = h2 * 2.0 * PI;
+                return pc + float3(cos(th) * r, y, sin(th) * r) * 0.065;
+            }
+        }
 
-        case 6: // Stage 7: Icosahedron (Water) — Golden-ratio sphere joins the nesting!
-            if (h4 < 0.22) return sampleSphere(1.04, h1, h2);
-            if (h4 < 0.48) return sampleCube(0.82, h1, h3);
-            if (h4 < 0.68) return sampleOctahedron(0.82 / sqrt(3.0), h1, h3);
-            return sampleIcosahedron(1.04, h1, h3);
+        case 5: { // Spiral Galaxy — Sweeping logarithmic arms + radiant core + halo stardust
+            float arms = 3.0 + floor(fmod(abs(evo), 3.0));
+            if (h4 < 0.16) {
+                // Halo stardust enveloping the galaxy
+                return sampleSparseSacredEcho(h1, h2, h3, 0.2);
+            }
+            float armIdx = floor(h4 * arms);
+            float baseAngle = (armIdx / arms) * 2.0 * PI;
+            float rad = pow(h1, 0.78) * 1.28;
+            float scatter = (h2 - 0.5) * (0.48 + rad * 0.35);
+            float th = baseAngle + rad * 3.8 + scatter - t * 0.10;
+            float thickness = (h3 - 0.5) * (0.26 * exp(-rad * 1.6) + 0.07);
+            return float3(cos(th) * rad, thickness, sin(th) * rad);
+        }
 
-        case 7: // Stage 8: Dodecahedron (Aether) — Dual of the Icosahedron wraps the geometry!
-            if (h4 < 0.20) return sampleSphere(1.06, h1, h2);
-            if (h4 < 0.48) return sampleIcosahedron(0.92, h1, h3);
-            return sampleDodecahedron(1.06, h1, h3);
+        case 6: { // Cosmic Veil / Pillars Nebula — Towering billowing undulating curtains of stardust
+            float ribbon = (h4 < 0.5) ? -0.45 : 0.45;
+            float u = (h1 - 0.5) * 2.4;
+            float v = (h2 - 0.5) * 1.6;
+            float wave = sin(u * 2.6 + t * 0.25 + evo) * 0.38 + cos(v * 2.1 - t * 0.18) * 0.24;
+            float3 p = float3(u * 0.92, v * 0.85, ribbon * 0.45 + wave + (h3 - 0.5) * 0.34);
+            return p + nebulaDrift(p, t, evo) * 0.18;
+        }
 
-        default: // Stage 9: Complete Nested Platonic Universe — ALL 5 solids inside the celestial sphere!
-            if (h4 < 0.16) return sampleSphere(1.08, h1, h2);
-            if (h4 < 0.34) return sampleDodecahedron(1.00, h1, h3);
-            if (h4 < 0.52) return sampleIcosahedron(0.86, h1, h3);
-            if (h4 < 0.70) return sampleCube(0.76, h1, h3);
-            if (h4 < 0.84) return sampleTetrahedron(0.76, false, h1, h3);
-            return sampleOctahedron(0.76 / sqrt(3.0), h1, h3);
+        case 7: { // Deep-Field Star Clusters — Amorphous glowing islands in dark void
+            uint cIdx = uint(h4 * 5.0) % 5u;
+            float ca = float(cIdx) * 1.256 + evo * 0.5;
+            float3 cCenter = float3(cos(ca) * 0.62, sin(ca * 1.7) * 0.38, sin(ca) * 0.62);
+            float y = 1.0 - 2.0 * h1;
+            float r = sqrt(max(0.0, 1.0 - y * y));
+            float th = h2 * 2.0 * PI;
+            float dist = pow(h3, 1.35) * 0.52;
+            float3 p = cCenter + float3(cos(th) * r, y, sin(th) * r) * dist;
+            return p + nebulaDrift(p, t, evo) * 0.10;
+        }
+
+        case 8: { // Event Horizon — Swirling luminous accretion halo bending gently around a quiet dark core
+            if (h4 < 0.72) {
+                float rad = 0.40 + pow(h1, 0.85) * 0.92;
+                float th = h2 * 2.0 * PI + (1.0 / max(0.35, rad)) * 0.7 + t * 0.22;
+                float y = (h3 - 0.5) * (0.08 + 0.10 * (rad - 0.40));
+                return float3(cos(th) * rad, y, sin(th) * rad);
+            } else {
+                // Soft vertical gravitational lens halo arching over the quiet dark center
+                float th = h1 * 2.0 * PI;
+                float rad = 0.44 + (h2 - 0.5) * 0.14;
+                return float3(cos(th) * rad, sin(th) * rad, (h3 - 0.5) * 0.18);
+            }
+        }
+
+        case 9: { // Supernova Bloom — Multi-layered glowing vapor shells drifting softly outward
+            float shell = (h4 < 0.35) ? 0.46 : ((h4 < 0.72) ? 0.82 : 1.18);
+            float y = 1.0 - 2.0 * h1;
+            float r = sqrt(max(0.0, 1.0 - y * y));
+            float th = h2 * 2.0 * PI;
+            float3 base = float3(cos(th) * r, y, sin(th) * r) * (shell + (h3 - 0.5) * 0.18);
+            return base + nebulaDrift(base, t, evo) * 0.24;
+        }
+
+        case 10: { // Sparse Sacred Whisper — Delicate hint of geometry dissolving inside vast mist!
+            float3 p = sampleSparseSacredEcho(h1, h2, h3, h4);
+            return p + nebulaDrift(p, t, evo) * 0.10;
+        }
+
+        default: { // Eternal Galactic Sea — Flowing endless stardust ocean preparing to cycle uniquely
+            float gx = (h1 - 0.5) * 2.5;
+            float gz = (h2 - 0.5) * 2.5;
+            float gy = sin(gx * 2.2 + t * 0.25 + evo) * cos(gz * 1.9 - t * 0.20) * 0.42 + (h3 - 0.5) * 0.42;
+            float3 p = float3(gx, gy, gz);
+            return p + nebulaDrift(p, t, evo) * 0.16;
+        }
     }
 }
 
@@ -265,58 +261,57 @@ kernel void updateParticles(
     float h3 = hash11(di * 4.19);
     float h4 = hash11(di * 6.37);
 
-    float3 targetA = sampleGenesisStage(uni.formA % 9u, id, h1, h2, h3, h4);
+    float3 targetA = sampleUniverseChapter(uni.formA % 12u, id, h1, h2, h3, h4, uni.time, uni.evolution);
     float3 targetB = (uni.morphBlend > 0.0001)
-        ? sampleGenesisStage(uni.formB % 9u, id, h1, h2, h3, h4)
+        ? sampleUniverseChapter(uni.formB % 12u, id, h1, h2, h3, h4, uni.time, uni.evolution)
         : targetA;
-    float3 sacredTarget = mix(targetA, targetB, uni.morphBlend);
+    float3 cosmicTarget = mix(targetA, targetB, uni.morphBlend);
     float3 target = (uni.digitMorph > 0.0001)
-        ? mix(sacredTarget, digitTargets[id].xyz, uni.digitMorph)
-        : sacredTarget;
+        ? mix(cosmicTarget, digitTargets[id].xyz, uni.digitMorph)
+        : cosmicTarget;
 
-    // Critically-damped smooth spring glide — ZERO jumps, ZERO glitches!
-    float k = min(1.0, uni.dt * 4.8);
+    // Silky slow critically-damped glide — pure cosmic fluidity, zero snaps!
+    float k = min(1.0, uni.dt * 2.8);
     p.pos.xyz += (target - p.pos.xyz) * k;
 
-    // Project to screen space for silky finger-hold vortex
+    // Screen-space projection for dreamy finger-hold vortex
     float w = uni.resolution.x;
     float h = uni.resolution.y;
-    float baseScale = min(w, h) * 0.40;
-    float2 center = float2(w * 0.5, h * 0.43);
+    float baseScale = min(w, h) * 0.42;
+    float2 center = float2(w * 0.5, h * 0.44);
 
-    // Flatten rotation smoothly when forming digits so the time is crystal-clear facing you!
     float rotWeight = 1.0 - uni.digitMorph;
-    float breathRadius = mix(0.52 + uni.fill * 0.86, 1.02, uni.digitMorph);
-    float rotY = (uni.time * 0.14 + uni.sessionSeed) * rotWeight;
-    float rotX = (0.28 + sin(uni.time * 0.12 + uni.sessionSeed) * 0.22) * rotWeight;
+    float breathRadius = mix(0.56 + uni.fill * 0.96, 1.02, uni.digitMorph);
+    float rotY = (uni.time * 0.09 + uni.sessionSeed) * rotWeight;
+    float rotX = (0.28 + sin(uni.time * 0.08 + uni.sessionSeed) * 0.24) * rotWeight;
     float cosY = cos(rotY), sinY = sin(rotY);
     float cosX = cos(rotX), sinX = sin(rotX);
 
     float layer = p.offset.z;
-    float layerScale = mix((layer < 2.5) ? 1.0 : 1.14, 1.0, uni.digitMorph);
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.24, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
     float x1 = v.x * cosY + v.z * sinY;
     float z1 = -v.x * sinY + v.z * cosY;
     float y2 = v.y * cosX - z1 * sinX;
     float z2 = v.y * sinX + z1 * cosX;
-    float persp = 1.0 / max(0.40, 2.40 - z2 * 0.48);
+    float persp = 1.0 / max(0.36, 2.30 - z2 * 0.48);
     float2 screenPos = center + float2(x1, y2) * baseScale * 1.92 * persp + p.offset.xy;
 
-    // Hold finger = serene parted vortex pocket; lift = slow dreamy drift back!
-    float swishSpring = (uni.isTouching != 0) ? 0.30 : 1.25;
-    float damping = exp(((uni.isTouching != 0) ? -2.2 : -3.2) * uni.dt);
+    // Ultra-soft hold-while-touching vortex; slow dreamy return on lift
+    float swishSpring = (uni.isTouching != 0) ? 0.26 : 1.15;
+    float damping = exp(((uni.isTouching != 0) ? -2.0 : -3.0) * uni.dt);
 
     if (uni.isTouching != 0) {
         float2 diff = screenPos - uni.touchPos;
         float distSq = dot(diff, diff);
-        float rad = 148.0;
+        float rad = 152.0;
         if (distSq < rad * rad) {
             float dist = max(8.0, sqrt(distSq));
             float falloff = 1.0 - (dist / rad);
             float push = falloff * falloff * 1650.0 * uni.dt;
             float2 dir = diff / dist;
             float2 tangent = float2(-dir.y, dir.x);
-            p.offsetVel.xy += dir * push + tangent * (push * 0.35) + uni.touchVel * (falloff * 0.40);
+            p.offsetVel.xy += dir * push + tangent * (push * 0.42) + uni.touchVel * (falloff * 0.42);
         }
     }
 
@@ -337,19 +332,18 @@ vertex VertexOut vertexParticles(
 
     float w = uni.resolution.x;
     float h = uni.resolution.y;
-    float baseScale = min(w, h) * 0.40;
-    float2 center = float2(w * 0.5, h * 0.43);
+    float baseScale = min(w, h) * 0.42;
+    float2 center = float2(w * 0.5, h * 0.44);
 
-    // Flatten rotation smoothly when forming digits so the time is crystal-clear facing you!
     float rotWeight = 1.0 - uni.digitMorph;
-    float breathRadius = mix(0.52 + uni.fill * 0.86, 1.02, uni.digitMorph);
-    float rotY = (uni.time * 0.14 + uni.sessionSeed) * rotWeight;
-    float rotX = (0.28 + sin(uni.time * 0.12 + uni.sessionSeed) * 0.22) * rotWeight;
+    float breathRadius = mix(0.56 + uni.fill * 0.96, 1.02, uni.digitMorph);
+    float rotY = (uni.time * 0.09 + uni.sessionSeed) * rotWeight;
+    float rotX = (0.28 + sin(uni.time * 0.08 + uni.sessionSeed) * 0.24) * rotWeight;
     float cosY = cos(rotY), sinY = sin(rotY);
     float cosX = cos(rotX), sinX = sin(rotX);
 
     float layer = p.offset.z;
-    float layerScale = mix((layer < 2.5) ? 1.0 : 1.14, 1.0, uni.digitMorph);
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.24, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
 
     float x1 = v.x * cosY + v.z * sinY;
@@ -357,7 +351,7 @@ vertex VertexOut vertexParticles(
     float y2 = v.y * cosX - z1 * sinX;
     float z2 = v.y * sinX + z1 * cosX;
 
-    float persp = 1.0 / max(0.40, 2.40 - z2 * 0.48);
+    float persp = 1.0 / max(0.36, 2.30 - z2 * 0.48);
     float2 screenPt = center + float2(x1, y2) * baseScale * 1.92 * persp + p.offset.xy;
 
     float2 ndc = float2(
@@ -365,21 +359,21 @@ vertex VertexOut vertexParticles(
         1.0 - (screenPt.y / h) * 2.0
     );
 
-    float depth = clamp((z2 + 1.3) / 2.6, 0.0, 1.0);
-    // Subtle radial color harmony: inner solids glow warmer than outer celestial shell!
-    float radialHue = length(p.pos.xyz) * 0.18;
-    float3 col = paletteColor(uni.huePhase + radialHue + uni.fill * 0.05);
-    if (id % 13 == 0) {
-        col = mix(col, float3(1.0), 0.72);
+    float depth = clamp((z2 + 1.4) / 2.8, 0.0, 1.0);
+    // Lush radial color gradient: warm glowing starlight core -> cool ethereal outer nebula!
+    float radial = clamp(length(p.pos.xyz) * 0.42, 0.0, 1.0);
+    float3 col = paletteColor(uni.huePhase + radial * 0.26 + p.pos.w * 0.08 + uni.fill * 0.05);
+    if (id % 9 == 0) {
+        col = mix(col, float3(1.0), 0.78);
     }
 
     float ptSize = (layer < 2.5)
-        ? (3.4 + depth * 5.2) * (0.85 + uni.fill * 0.36)
-        : (6.5 + depth * 9.5);
+        ? (3.2 + depth * 5.6) * (0.85 + uni.fill * 0.42)
+        : (8.5 + depth * 13.0);
 
     float alpha = (layer < 2.5)
-        ? (0.15 + depth * 0.24) * (0.72 + uni.fill * 0.28)
-        : (0.025 + depth * 0.045);
+        ? (0.14 + depth * 0.24) * (0.68 + uni.fill * 0.32)
+        : (0.022 + depth * 0.042);
 
     out.position = float4(ndc, 0.0, 1.0);
     out.pointSize = ptSize;
@@ -395,8 +389,8 @@ fragment float4 fragmentParticles(
     float r2 = dot(uv, uv);
     if (r2 > 1.0) discard_fragment();
 
-    float glow = exp(-r2 * 4.8);
-    float core = exp(-r2 * 18.0) * 0.60;
+    float glow = exp(-r2 * 4.2);
+    float core = exp(-r2 * 18.0) * 0.58;
     float intensity = glow + core;
     return float4(in.color.rgb * intensity, in.color.a * glow);
 }

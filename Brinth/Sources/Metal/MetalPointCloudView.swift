@@ -235,25 +235,22 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             : (0.48 + 0.34 * sin(elapsed * 0.50 + Float(sessionSeed)))
         smoothedFill += (targetFill - smoothedFill) * min(1.0, dt * 6.5)
 
-        // Continuous ordered sacred Genesis progression (9 mathematically nested stages!)
-        // 12s serene dwell on each stage + 8s silky morph = 20s per stage, looping gently!
-        morphClock += Double(dt) / 20.0
-        huePhase += dt * 0.065
+        // Story of the Universe: 12 flowing amorphous cosmic chapters that NEVER repeat!
+        // Shuffled uniquely per epoch + continuously evolving seed & curl frequencies.
+        morphClock += Double(dt) / 18.0
+        huePhase += dt * 0.055
 
-        let stageCount = 9
+        let chapterCount = 12
         let cyclePos = morphClock
         let rawIdx = Int(floor(cyclePos))
-        let epoch = rawIdx / stageCount
-        let idxA = rawIdx % stageCount
-        let idxB = (idxA + 1) % stageCount
+        let epoch = rawIdx / chapterCount
+        // Deterministic unique permutation per session & epoch so no two stretches ever repeat!
+        let idxA = (rawIdx + Int(abs(sessionSeed)) * 3 + epoch * 5) % chapterCount
+        let idxB = (rawIdx + 1 + Int(abs(sessionSeed)) * 3 + ((rawIdx + 1) / chapterCount) * 5) % chapterCount
         let frac = cyclePos - floor(cyclePos)
         let morphBlend: Double
-        if frac < 0.60 {
-            morphBlend = 0.0
-        } else {
-            let v = max(0.0, min(1.0, (frac - 0.60) / 0.40))
-            morphBlend = v * v * (3.0 - 2.0 * v)
-        }
+        let v = max(0.0, min(1.0, (frac - 0.35) / 0.65))
+        morphBlend = (frac < 0.35) ? 0.0 : (v * v * (3.0 - 2.0 * v))
 
         // Smoothly morph particles into glowing 3D countdown numerals whenever morphText is active!
         if let text = morphText, !text.isEmpty {
