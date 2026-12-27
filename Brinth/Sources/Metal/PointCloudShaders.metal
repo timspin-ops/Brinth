@@ -281,20 +281,23 @@ kernel void updateParticles(
     float2 center = float2(w * 0.5, h * 0.44);
 
     float rotWeight = 1.0 - uni.digitMorph;
-    float breathRadius = mix(0.56 + uni.fill * 0.96, 1.02, uni.digitMorph);
+    // Balanced close-up scale: never blows out into empty nothingness,
+    // coalesces richly close-up on full breath IN (1.14x), softens calmly smaller on OUT (0.68x).
+    float breathRadius = mix(0.68 + uni.fill * 0.46, 0.96, uni.digitMorph);
     float rotY = (uni.time * 0.09 + uni.sessionSeed) * rotWeight;
     float rotX = (0.28 + sin(uni.time * 0.08 + uni.sessionSeed) * 0.24) * rotWeight;
     float cosY = cos(rotY), sinY = sin(rotY);
     float cosX = cos(rotX), sinX = sin(rotX);
 
     float layer = p.offset.z;
-    float layerScale = mix((layer < 2.5) ? 1.0 : 1.24, 1.0, uni.digitMorph);
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.18, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
     float x1 = v.x * cosY + v.z * sinY;
     float z1 = -v.x * sinY + v.z * cosY;
     float y2 = v.y * cosX - z1 * sinX;
     float z2 = v.y * sinX + z1 * cosX;
-    float persp = 1.0 / max(0.36, 2.30 - z2 * 0.48);
+    float closeZ = mix(2.25, 1.85, uni.fill); // gently draws closer as lungs fill!
+    float persp = 1.0 / max(0.36, closeZ - z2 * 0.46);
     float2 screenPos = center + float2(x1, y2) * baseScale * 1.92 * persp + p.offset.xy;
 
     // Ultra-soft hold-while-touching vortex; slow dreamy return on lift
@@ -336,14 +339,14 @@ vertex VertexOut vertexParticles(
     float2 center = float2(w * 0.5, h * 0.44);
 
     float rotWeight = 1.0 - uni.digitMorph;
-    float breathRadius = mix(0.56 + uni.fill * 0.96, 1.02, uni.digitMorph);
+    float breathRadius = mix(0.68 + uni.fill * 0.46, 0.96, uni.digitMorph);
     float rotY = (uni.time * 0.09 + uni.sessionSeed) * rotWeight;
     float rotX = (0.28 + sin(uni.time * 0.08 + uni.sessionSeed) * 0.24) * rotWeight;
     float cosY = cos(rotY), sinY = sin(rotY);
     float cosX = cos(rotX), sinX = sin(rotX);
 
     float layer = p.offset.z;
-    float layerScale = mix((layer < 2.5) ? 1.0 : 1.24, 1.0, uni.digitMorph);
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.18, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
 
     float x1 = v.x * cosY + v.z * sinY;
@@ -351,7 +354,8 @@ vertex VertexOut vertexParticles(
     float y2 = v.y * cosX - z1 * sinX;
     float z2 = v.y * sinX + z1 * cosX;
 
-    float persp = 1.0 / max(0.36, 2.30 - z2 * 0.48);
+    float closeZ = mix(2.25, 1.85, uni.fill); // gently draws closer as lungs fill!
+    float persp = 1.0 / max(0.36, closeZ - z2 * 0.46);
     float2 screenPt = center + float2(x1, y2) * baseScale * 1.92 * persp + p.offset.xy;
 
     float2 ndc = float2(
@@ -368,12 +372,12 @@ vertex VertexOut vertexParticles(
     }
 
     float ptSize = (layer < 2.5)
-        ? (3.2 + depth * 5.6) * (0.85 + uni.fill * 0.42)
+        ? (3.6 + depth * 6.0) * (0.86 + uni.fill * 0.46)
         : (8.5 + depth * 13.0);
 
     float alpha = (layer < 2.5)
-        ? (0.14 + depth * 0.24) * (0.68 + uni.fill * 0.32)
-        : (0.022 + depth * 0.042);
+        ? (0.16 + depth * 0.28) * (0.64 + uni.fill * 0.36)
+        : (0.022 + depth * 0.044);
 
     out.position = float4(ndc, 0.0, 1.0);
     out.pointSize = ptSize;

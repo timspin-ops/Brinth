@@ -252,15 +252,15 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
         let v = max(0.0, min(1.0, (frac - 0.35) / 0.65))
         morphBlend = (frac < 0.35) ? 0.0 : (v * v * (3.0 - 2.0 * v))
 
-        // Smoothly morph particles into glowing 3D countdown numerals whenever morphText is active!
+        // Gentle, languid stardust morph into & out of countdown numerals (~3s dissolve, zero rushing!)
         if let text = morphText, !text.isEmpty {
             if text != lastMorphText {
                 lastMorphText = text
                 updateDigitTargets(for: text)
             }
-            smoothedDigitMorph += (1.0 - smoothedDigitMorph) * min(1.0, dt * 2.6)
+            smoothedDigitMorph += (1.0 - smoothedDigitMorph) * min(1.0, dt * 0.65)
         } else {
-            smoothedDigitMorph += (0.0 - smoothedDigitMorph) * min(1.0, dt * 2.0)
+            smoothedDigitMorph += (0.0 - smoothedDigitMorph) * min(1.0, dt * 0.55)
         }
 
         let viewSize = view.bounds.size

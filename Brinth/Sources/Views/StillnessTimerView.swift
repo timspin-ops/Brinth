@@ -49,7 +49,7 @@ struct StillnessTimerView: View {
                 .ignoresSafeArea()
                 .onTapGesture {
                     if isRunning {
-                        flashCountdown(duration: 3.5)
+                        flashCountdown(duration: 5.5)
                     }
                 }
             }
@@ -215,7 +215,7 @@ struct StillnessTimerView: View {
             sessionSeed = Double.random(in: 0...1000)
             remainingSeconds = selectedMinutes * 60
             isRunning = true
-            flashCountdown(duration: 3.5)
+            flashCountdown(duration: 5.5)
             audio.setSoundscape(store.selectedSoundscape, swellEnabled: false)
             timer?.invalidate()
             timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
@@ -224,7 +224,7 @@ struct StillnessTimerView: View {
                         remainingSeconds -= 1
                         // Gently reveal countdown every minute mark for 4.5s!
                         if remainingSeconds % 60 == 0 || remainingSeconds == 10 {
-                            flashCountdown(duration: 4.5)
+                            flashCountdown(duration: 6.5)
                         }
                     } else {
                         remainingSeconds = 0
