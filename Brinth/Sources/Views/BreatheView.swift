@@ -14,8 +14,18 @@ struct BreatheView: View {
 
     var body: some View {
         ZStack {
-            // Unconfined full-bleed silky 3D morphing point cloud (zero state writes inside render!)
-            PointCloudCanvasView(
+            // Subtle radial contrast vignette so additive Metal particles pop on every theme
+            RadialGradient(
+                colors: [Color.black.opacity(0.38), Color.black.opacity(0.18), .clear],
+                center: UnitPoint(x: 0.5, y: 0.43),
+                startRadius: 20,
+                endRadius: 340
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+
+            // 40,000-particle raw Metal GPU engine (120 fps ProMotion, additive bokeh glow, fluid finger vortex!)
+            MetalPointCloudView(
                 breathScale: controller.isRunning ? controller.orbScale : 0.78,
                 isRunning: controller.isRunning,
                 world: store.selectedWorld,
