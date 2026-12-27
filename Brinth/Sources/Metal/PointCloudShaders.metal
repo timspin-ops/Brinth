@@ -23,8 +23,8 @@ struct Uniforms {
     uint formB;
     uint particleCount;
     float digitMorph;
-    uint pad1;
-    uint pad2;
+    float rotY;
+    float rotX;
 };
 
 struct VertexOut {
@@ -318,10 +318,9 @@ kernel void updateParticles(
     float baseScale = min(w, h) * 0.42;
     float2 center = float2(w * 0.5, h * 0.44);
 
-    float rotWeight = 1.0 - uni.digitMorph;
     float breathRadius = mix(0.70 + uni.fill * 0.42, 0.96, uni.digitMorph);
-    float rotY = (uni.time * 0.14 + uni.sessionSeed) * rotWeight;
-    float rotX = (0.30 + sin(uni.time * 0.12 + uni.sessionSeed) * 0.22) * rotWeight;
+    float rotY = uni.rotY;
+    float rotX = uni.rotX;
     float cosY = cos(rotY), sinY = sin(rotY);
     float cosX = cos(rotX), sinX = sin(rotX);
 
@@ -373,10 +372,9 @@ vertex VertexOut vertexParticles(
     float baseScale = min(w, h) * 0.42;
     float2 center = float2(w * 0.5, h * 0.44);
 
-    float rotWeight = 1.0 - uni.digitMorph;
     float breathRadius = mix(0.70 + uni.fill * 0.42, 0.96, uni.digitMorph);
-    float rotY = (uni.time * 0.14 + uni.sessionSeed) * rotWeight;
-    float rotX = (0.30 + sin(uni.time * 0.12 + uni.sessionSeed) * 0.22) * rotWeight;
+    float rotY = uni.rotY;
+    float rotX = uni.rotX;
     float cosY = cos(rotY), sinY = sin(rotY);
     float cosX = cos(rotX), sinX = sin(rotX);
 

@@ -25,8 +25,8 @@ private struct MetalUniforms {
     var formB: UInt32 = 1
     var particleCount: UInt32 = 40000
     var digitMorph: Float = 0.0
-    var pad1: UInt32 = 0
-    var pad2: UInt32 = 0
+    var rotY: Float = 0.0
+    var rotX: Float = 0.0
 }
 
 final class InteractiveMTKView: MTKView {
@@ -88,6 +88,8 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
     private var elapsed: Float = 0
     private var smoothedDigitMorph: Float = 0
     private var lastMorphText: String = ""
+    private var accumulatedRotY: Float = 0
+    private var currentRotX: Float = 0.26
 
     // True non-repeating shuffled deck of 120 genuinely distinct parametric sculptures!
     private var chapterDeck: [Int] = Array(0..<120).shuffled()
@@ -286,6 +288,21 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             smoothedDigitMorph += (0.0 - smoothedDigitMorph) * min(1.0, dt * 0.55)
         }
 
+        // Gently slow rotation to face straight forward when displaying countdown numerals —
+        // NEVER unwind accumulated angle (prevents wild spinning!).
+        let rotWeight = max(0.0, 1.0 - smoothedDigitMorph)
+        if smoothedDigitMorph > 0.01 {
+            // Find shortest angle to 0 (mod 2*pi) -> never more than half a gentle turn!
+            let twoPi = Float.pi * 2.0
+            let mod = accumulatedRotY.truncatingRemainder(dividingBy: twoPi)
+            let shortest = mod > .pi ? (mod - twoPi) : (mod < -.pi ? (mod + twoPi) : mod)
+            accumulatedRotY = shortest * (1.0 - min(1.0, dt * 1.1))
+        } else {
+            accumulatedRotY += dt * 0.14 * rotWeight
+        }
+        let targetRotX: Float = (0.28 + sin(elapsed * 0.12 + Float(sessionSeed)) * 0.20) * rotWeight
+        currentRotX += (targetRotX - currentRotX) * min(1.0, dt * 1.4)
+
         let viewSize = view.bounds.size
         var uniforms = MetalUniforms(
             resolution: SIMD2<Float>(Float(max(1, viewSize.width)), Float(max(1, viewSize.height))),
@@ -302,7 +319,9 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             formA: UInt32(idxA),
             formB: UInt32(idxB),
             particleCount: UInt32(particleCount),
-            digitMorph: smoothedDigitMorph
+            digitMorph: smoothedDigitMorph,
+            rotY: accumulatedRotY,
+            rotX: currentRotX
         )
 
         // 1. GPU Compute pass: update all 40,000 particles in parallel
