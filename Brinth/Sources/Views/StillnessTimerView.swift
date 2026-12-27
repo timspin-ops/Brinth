@@ -43,7 +43,8 @@ struct StillnessTimerView: View {
                     isRunning: false,
                     world: store.selectedWorld,
                     sessionOrder: sessionOrder,
-                    sessionSeed: sessionSeed
+                    sessionSeed: sessionSeed,
+                    morphText: (isRunning && showTimeOverlay) ? formatTime(remainingSeconds) : nil
                 )
                 .ignoresSafeArea()
                 .onTapGesture {
@@ -90,27 +91,10 @@ struct StillnessTimerView: View {
 
                 Spacer()
 
-                // Fades completely away while meditating in Visual mode,
-                // then gently morphs in every minute for 4.5s (or on tap)!
+                // In Visual mode while running, the 40,000 particles THEMSELVES morph into the time!
                 if showVisualizer && isRunning {
-                    VStack(spacing: 6) {
-                        Text(formatTime(remainingSeconds))
-                            .font(BrinthTheme.serif(64, weight: .light))
-                            .monospacedDigit()
-                            .foregroundStyle(Color.white.opacity(0.92))
-                            .shadow(color: store.selectedWorld.accentColor.opacity(0.45), radius: 22)
-
-                        Text(store.selectedSoundscape.name)
-                            .font(BrinthTheme.sans(11, weight: .medium))
-                            .tracking(1.4)
-                            .textCase(.uppercase)
-                            .foregroundStyle(BrinthTheme.inkSecondary)
-                    }
-                    .opacity(timerVisible ? 1.0 : 0.0)
-                    .scaleEffect(timerVisible ? 1.0 : 0.90)
-                    .blur(radius: timerVisible ? 0.0 : 12.0)
-                    .animation(.easeInOut(duration: 1.4), value: timerVisible)
-                    .allowsHitTesting(false)
+                    Spacer().frame(height: 120)
+                        .allowsHitTesting(false)
                 } else {
                     ZStack {
                         Circle()

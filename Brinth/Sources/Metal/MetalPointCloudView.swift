@@ -24,7 +24,7 @@ private struct MetalUniforms {
     var formA: UInt32 = 0
     var formB: UInt32 = 1
     var particleCount: UInt32 = 40000
-    var pad0: UInt32 = 0
+    var digitMorph: Float = 0.0
     var pad1: UInt32 = 0
     var pad2: UInt32 = 0
 }
@@ -69,6 +69,7 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
     let computePipeline: MTLComputePipelineState
     let renderPipeline: MTLRenderPipelineState
     let particleBuffer: MTLBuffer
+    let digitTargetBuffer: MTLBuffer
 
     let particleCount: Int = 40_000
 
@@ -77,6 +78,7 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
     var isRunning: Bool = false
     var sessionOrder: [SacredGeometryForm] = SacredGeometryForm.allCases
     var sessionSeed: Double = 0
+    var morphText: String? = nil
 
     // Smooth monotonic internal clock state
     private var lastTimestamp: CFTimeInterval = 0
@@ -84,6 +86,8 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
     private var morphClock: Double = 0
     private var huePhase: Float = 0
     private var elapsed: Float = 0
+    private var smoothedDigitMorph: Float = 0
+    private var lastMorphText: String = ""
 
     // Touch state
     var isTouching = false
@@ -142,12 +146,73 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             bytes: initial,
             length: MemoryLayout<MetalParticle>.stride * particleCount,
             options: .storageModeShared
+        ), let digitBuf = dev.makeBuffer(
+            length: MemoryLayout<SIMD4<Float>>.stride * particleCount,
+            options: .storageModeShared
         ) else {
             return nil
         }
         self.particleBuffer = buf
+        self.digitTargetBuffer = digitBuf
 
         super.init()
+    }
+
+    /// Rasterizes a time string (e.g. "9:00") into 40,000 crisp 3D particle target coordinates on the fly.
+    private func updateDigitTargets(for text: String) {
+        let imgW = 240
+        let imgH = 96
+        var pixels = [UInt8](repeating: 0, count: imgW * imgH)
+
+        let colorSpace = CGColorSpaceCreateDeviceGray()
+        guard let ctx = CGContext(
+            data: &pixels,
+            width: imgW,
+            height: imgH,
+            bitsPerComponent: 8,
+            bytesPerRow: imgW,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ) else { return }
+
+        ctx.setFillColor(gray: 0.0, alpha: 1.0)
+        ctx.fill(CGRect(x: 0, y: 0, width: imgW, height: imgH))
+
+        let font = UIFont.monospacedDigitSystemFont(ofSize: 66, weight: .semibold)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: UIColor.white
+        ]
+        let nsStr = text as NSString
+        let strSize = nsStr.size(withAttributes: attrs)
+        let drawOrigin = CGPoint(x: (CGFloat(imgW) - strSize.width) * 0.5, y: (CGFloat(imgH) - strSize.height) * 0.5)
+
+        UIGraphicsPushContext(ctx)
+        nsStr.draw(at: drawOrigin, withAttributes: attrs)
+        UIGraphicsPopContext()
+
+        var hits: [SIMD2<Float>] = []
+        hits.reserveCapacity(8000)
+        for y in 0..<imgH {
+            for x in 0..<imgW {
+                if pixels[y * imgW + x] > 120 {
+                    let nx = (Float(x) / Float(imgW) - 0.5) * 2.15
+                    let ny = (Float(y) / Float(imgH) - 0.5) * 0.86
+                    hits.append(SIMD2<Float>(nx, ny))
+                }
+            }
+        }
+        guard !hits.isEmpty else { return }
+
+        let ptr = digitTargetBuffer.contents().bindMemory(to: SIMD4<Float>.self, capacity: particleCount)
+        let hitCount = hits.count
+        for i in 0..<particleCount {
+            let p = hits[(i * 7 + (i % 13) * 3) % hitCount]
+            let jx = Float.random(in: -0.012...0.012)
+            let jy = Float.random(in: -0.012...0.012)
+            let jz = Float.random(in: -0.06...0.06)
+            ptr[i] = SIMD4<Float>(p.x + jx, p.y + jy, jz, 0)
+        }
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -190,10 +255,21 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             morphBlend = v * v * (3.0 - 2.0 * v)
         }
 
+        // Smoothly morph particles into glowing 3D countdown numerals whenever morphText is active!
+        if let text = morphText, !text.isEmpty {
+            if text != lastMorphText {
+                lastMorphText = text
+                updateDigitTargets(for: text)
+            }
+            smoothedDigitMorph += (1.0 - smoothedDigitMorph) * min(1.0, dt * 2.6)
+        } else {
+            smoothedDigitMorph += (0.0 - smoothedDigitMorph) * min(1.0, dt * 2.0)
+        }
+
         let viewSize = view.bounds.size
         var uniforms = MetalUniforms(
             resolution: SIMD2<Float>(Float(max(1, viewSize.width)), Float(max(1, viewSize.height))),
-            touchPos: SIMD2<Float>(Float(touchPoint.x), Float(touchPoint.y)),
+            touchPos: SIMD2<Float>(Float(touchPoint.x), Float(touchVelocity.y == 0 ? touchPoint.y : touchPoint.y)),
             touchVel: SIMD2<Float>(Float(touchVelocity.x), Float(touchVelocity.y)),
             time: elapsed,
             dt: dt,
@@ -205,7 +281,8 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             isTouching: isTouching ? 1 : 0,
             formA: UInt32(idxA),
             formB: UInt32(idxB),
-            particleCount: UInt32(particleCount)
+            particleCount: UInt32(particleCount),
+            digitMorph: smoothedDigitMorph
         )
 
         // 1. GPU Compute pass: update all 40,000 particles in parallel
@@ -213,6 +290,7 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             computeEncoder.setComputePipelineState(computePipeline)
             computeEncoder.setBuffer(particleBuffer, offset: 0, index: 0)
             computeEncoder.setBytes(&uniforms, length: MemoryLayout<MetalUniforms>.stride, index: 1)
+            computeEncoder.setBuffer(digitTargetBuffer, offset: 0, index: 2)
 
             let tgSize = min(computePipeline.maxTotalThreadsPerThreadgroup, 256)
             let threadCount = MTLSize(width: particleCount, height: 1, depth: 1)
@@ -247,6 +325,7 @@ struct MetalPointCloudView: UIViewRepresentable {
     let world: SanctuaryWorld
     let sessionOrder: [SacredGeometryForm]
     let sessionSeed: Double
+    var morphText: String? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -284,6 +363,7 @@ struct MetalPointCloudView: UIViewRepresentable {
         renderer.isRunning = isRunning
         renderer.sessionOrder = sessionOrder
         renderer.sessionSeed = sessionSeed
+        renderer.morphText = morphText
     }
 
     final class Coordinator {

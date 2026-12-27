@@ -22,7 +22,7 @@ struct Uniforms {
     uint formA;
     uint formB;
     uint particleCount;
-    uint pad0;
+    float digitMorph;
     uint pad1;
     uint pad2;
 };
@@ -253,6 +253,7 @@ static float3 sampleGenesisStage(uint stage, uint id, float h1, float h2, float 
 kernel void updateParticles(
     device Particle* particles [[buffer(0)]],
     constant Uniforms& uni [[buffer(1)]],
+    device const float4* digitTargets [[buffer(2)]],
     uint id [[thread_position_in_grid]]
 ) {
     if (id >= uni.particleCount) return;
@@ -268,7 +269,10 @@ kernel void updateParticles(
     float3 targetB = (uni.morphBlend > 0.0001)
         ? sampleGenesisStage(uni.formB % 9u, id, h1, h2, h3, h4)
         : targetA;
-    float3 target = mix(targetA, targetB, uni.morphBlend);
+    float3 sacredTarget = mix(targetA, targetB, uni.morphBlend);
+    float3 target = (uni.digitMorph > 0.0001)
+        ? mix(sacredTarget, digitTargets[id].xyz, uni.digitMorph)
+        : sacredTarget;
 
     // Critically-damped smooth spring glide — ZERO jumps, ZERO glitches!
     float k = min(1.0, uni.dt * 4.8);
@@ -280,14 +284,16 @@ kernel void updateParticles(
     float baseScale = min(w, h) * 0.40;
     float2 center = float2(w * 0.5, h * 0.43);
 
-    float breathRadius = 0.52 + uni.fill * 0.86;
-    float rotY = uni.time * 0.14 + uni.sessionSeed;
-    float rotX = 0.28 + sin(uni.time * 0.12 + uni.sessionSeed) * 0.22;
+    // Flatten rotation smoothly when forming digits so the time is crystal-clear facing you!
+    float rotWeight = 1.0 - uni.digitMorph;
+    float breathRadius = mix(0.52 + uni.fill * 0.86, 1.02, uni.digitMorph);
+    float rotY = (uni.time * 0.14 + uni.sessionSeed) * rotWeight;
+    float rotX = (0.28 + sin(uni.time * 0.12 + uni.sessionSeed) * 0.22) * rotWeight;
     float cosY = cos(rotY), sinY = sin(rotY);
     float cosX = cos(rotX), sinX = sin(rotX);
 
     float layer = p.offset.z;
-    float layerScale = (layer < 2.5) ? 1.0 : 1.14;
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.14, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
     float x1 = v.x * cosY + v.z * sinY;
     float z1 = -v.x * sinY + v.z * cosY;
@@ -334,14 +340,16 @@ vertex VertexOut vertexParticles(
     float baseScale = min(w, h) * 0.40;
     float2 center = float2(w * 0.5, h * 0.43);
 
-    float breathRadius = 0.52 + uni.fill * 0.86;
-    float rotY = uni.time * 0.14 + uni.sessionSeed;
-    float rotX = 0.28 + sin(uni.time * 0.12 + uni.sessionSeed) * 0.22;
+    // Flatten rotation smoothly when forming digits so the time is crystal-clear facing you!
+    float rotWeight = 1.0 - uni.digitMorph;
+    float breathRadius = mix(0.52 + uni.fill * 0.86, 1.02, uni.digitMorph);
+    float rotY = (uni.time * 0.14 + uni.sessionSeed) * rotWeight;
+    float rotX = (0.28 + sin(uni.time * 0.12 + uni.sessionSeed) * 0.22) * rotWeight;
     float cosY = cos(rotY), sinY = sin(rotY);
     float cosX = cos(rotX), sinX = sin(rotX);
 
     float layer = p.offset.z;
-    float layerScale = (layer < 2.5) ? 1.0 : 1.14;
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.14, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
 
     float x1 = v.x * cosY + v.z * sinY;
