@@ -89,6 +89,12 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
     private var smoothedDigitMorph: Float = 0
     private var lastMorphText: String = ""
 
+    // True non-repeating shuffled deck of all 12 sculptural forms
+    private var chapterDeck: [Int] = Array(0..<12).shuffled()
+    private var deckPosition: Int = 0
+    private var epochCount: Int = 0
+    private var lastChapterRawIdx: Int = 0
+
     // Touch state
     var isTouching = false
     var touchPoint: CGPoint = .zero
@@ -235,22 +241,39 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             : (0.48 + 0.34 * sin(elapsed * 0.50 + Float(sessionSeed)))
         smoothedFill += (targetFill - smoothedFill) * min(1.0, dt * 6.5)
 
-        // Story of the Universe: 12 flowing amorphous cosmic chapters that NEVER repeat!
-        // Shuffled uniquely per epoch + continuously evolving seed & curl frequencies.
+        // True non-repeating shuffled progression: plays all 12 unique sculptures,
+        // then reshuffles a brand-new order (guaranteeing no back-to-back repeat!).
         morphClock += Double(dt) / 18.0
         huePhase += dt * 0.055
 
         let chapterCount = 12
         let cyclePos = morphClock
         let rawIdx = Int(floor(cyclePos))
-        let epoch = rawIdx / chapterCount
-        // Deterministic unique permutation per session & epoch so no two stretches ever repeat!
-        let idxA = (rawIdx + Int(abs(sessionSeed)) * 3 + epoch * 5) % chapterCount
-        let idxB = (rawIdx + 1 + Int(abs(sessionSeed)) * 3 + ((rawIdx + 1) / chapterCount) * 5) % chapterCount
+        if rawIdx != lastChapterRawIdx {
+            lastChapterRawIdx = rawIdx
+            deckPosition += 1
+            if deckPosition >= chapterCount - 1 {
+                let lastShown = chapterDeck[deckPosition % chapterCount]
+                var nextDeck = Array(0..<chapterCount).shuffled()
+                if nextDeck.first == lastShown {
+                    nextDeck.swapAt(0, nextDeck.count - 1)
+                }
+                // Keep the currently visible sculpture at index 0 for a seamless transition!
+                if let idx = nextDeck.firstIndex(of: lastShown) {
+                    nextDeck.swapAt(0, idx)
+                }
+                chapterDeck = nextDeck
+                deckPosition = 0
+                epochCount += 1
+            }
+        }
+
+        let idxA = chapterDeck[deckPosition % chapterCount]
+        let idxB = chapterDeck[(deckPosition + 1) % chapterCount]
         let frac = cyclePos - floor(cyclePos)
-        let morphBlend: Double
         let v = max(0.0, min(1.0, (frac - 0.35) / 0.65))
-        morphBlend = (frac < 0.35) ? 0.0 : (v * v * (3.0 - 2.0 * v))
+        let morphBlend: Double = (frac < 0.35) ? 0.0 : (v * v * (3.0 - 2.0 * v))
+        let epoch = epochCount
 
         // Gentle, languid stardust morph into & out of countdown numerals (~3s dissolve, zero rushing!)
         if let text = morphText, !text.isEmpty {
