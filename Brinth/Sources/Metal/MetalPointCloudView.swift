@@ -170,22 +170,23 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             : (0.48 + 0.34 * sin(elapsed * 0.50 + Float(sessionSeed)))
         smoothedFill += (targetFill - smoothedFill) * min(1.0, dt * 6.5)
 
-        // 10s recognizable shape hold + 6s silky morph = 16s per sacred form
-        morphClock += Double(dt) / 16.0
-        huePhase += dt * 0.085
+        // Continuous ordered sacred Genesis progression (9 mathematically nested stages!)
+        // 12s serene dwell on each stage + 8s silky morph = 20s per stage, looping gently!
+        morphClock += Double(dt) / 20.0
+        huePhase += dt * 0.065
 
-        let order = sessionOrder.isEmpty ? SacredGeometryForm.allCases : sessionOrder
-        let count = order.count
-        let rawIdx = Int(floor(morphClock))
-        let epoch = rawIdx / count
-        let idxA = ((rawIdx % count) + count) % count
-        let idxB = (idxA + 1) % count
-        let frac = morphClock - floor(morphClock)
+        let stageCount = 9
+        let cyclePos = morphClock
+        let rawIdx = Int(floor(cyclePos))
+        let epoch = rawIdx / stageCount
+        let idxA = rawIdx % stageCount
+        let idxB = (idxA + 1) % stageCount
+        let frac = cyclePos - floor(cyclePos)
         let morphBlend: Double
-        if frac < 0.62 {
+        if frac < 0.60 {
             morphBlend = 0.0
         } else {
-            let v = max(0.0, min(1.0, (frac - 0.62) / 0.38))
+            let v = max(0.0, min(1.0, (frac - 0.60) / 0.40))
             morphBlend = v * v * (3.0 - 2.0 * v)
         }
 
@@ -202,8 +203,8 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             huePhase: huePhase,
             sessionSeed: Float(sessionSeed),
             isTouching: isTouching ? 1 : 0,
-            formA: UInt32(order[idxA].rawValue),
-            formB: UInt32(order[idxB].rawValue),
+            formA: UInt32(idxA),
+            formB: UInt32(idxB),
             particleCount: UInt32(particleCount)
         )
 
