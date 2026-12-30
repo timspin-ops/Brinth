@@ -34,7 +34,6 @@ struct VertexOut {
 };
 
 constant float PI = 3.14159265359;
-constant float GOLDEN = 2.39996322973;
 
 static float hash11(float p) {
     p = fract(p * 0.1031);
@@ -48,18 +47,19 @@ static float smoothStepVal(float e0, float e1, float x) {
     return v * v * (3.0 - 2.0 * v);
 }
 
+// Rich, velvety, non-neon serene palette (never burns out to flat white!)
 static float3 paletteColor(float phase) {
     float norm = fract(phase);
     float scaled = norm * 6.0;
     int idx = int(floor(scaled)) % 6;
     float t = smoothStepVal(0.0, 1.0, fract(scaled));
 
-    float3 c0 = float3(0.38, 0.98, 0.92); // radiant sea-glass cyan
-    float3 c1 = float3(0.50, 0.78, 1.00); // luminous sky blue
-    float3 c2 = float3(0.76, 0.56, 1.00); // vivid opal violet
-    float3 c3 = float3(1.00, 0.62, 0.80); // warm nebula rose
-    float3 c4 = float3(1.00, 0.86, 0.48); // glowing golden starlight
-    float3 c5 = float3(0.42, 0.98, 0.72); // bright aurora emerald
+    float3 c0 = float3(0.32, 0.84, 0.82); // misty sea-glass teal
+    float3 c1 = float3(0.40, 0.64, 0.92); // twilight glacier blue
+    float3 c2 = float3(0.64, 0.50, 0.88); // soft dusk lavender
+    float3 c3 = float3(0.88, 0.56, 0.70); // muted petal rose
+    float3 c4 = float3(0.92, 0.76, 0.48); // warm pearl amber
+    float3 c5 = float3(0.38, 0.86, 0.68); // quiet aurora mint
 
     float3 a = c0, b = c1;
     if (idx == 0) { a = c0; b = c1; }
@@ -72,216 +72,87 @@ static float3 paletteColor(float phase) {
     return mix(a, b, t);
 }
 
-static float3 softFlow(float3 p, float t, float evo) {
-    float f = 1.5;
+// Smooth organic 3D curl-like flow field
+static float3 flowField(float3 p, float t, float evo) {
+    float f = 1.65 + 0.35 * sin(evo * 0.25);
     return float3(
-        sin(p.y * f + t * 0.30 + evo) * cos(p.z * 1.2 - t * 0.22),
-        sin(p.z * f + t * 0.26 - evo * 0.6) * cos(p.x * 1.3 + t * 0.24),
-        sin(p.x * f - t * 0.22 + evo * 0.4) * cos(p.y * 1.4 + t * 0.26)
+        sin(p.y * f + t * 0.32 + evo) * cos(p.z * 1.4 - t * 0.21),
+        sin(p.z * f + t * 0.27 - evo * 0.6) * cos(p.x * 1.3 + t * 0.24),
+        sin(p.x * f - t * 0.23 + evo * 0.4) * cos(p.y * 1.5 + t * 0.26)
     );
 }
 
-// 12 sculptural families × 10 genuinely distinct topological variants = 120 unique sculptures!
-static float3 sampleSculpture120(uint formID, uint id, float h1, float h2, float h3, float h4, float t, float evo) {
-    float di = float(id);
-    uint family = formID % 12u;
-    uint v = (formID / 12u) % 10u;
-    float vf = float(v);
+// 8 pure abstract, amorphous, sometimes-symmetrical flowing wave/silk fields
+// (NO literal objects — no DNA, no black hole, no solar system, no rigid knots!)
+static float3 sampleAbstractFlow(uint mode, uint id, float h1, float h2, float h3, float h4, float t, float evo) {
+    float modeIdx = float(mode % 8u);
+    float angle = h1 * 2.0 * PI;
+    float spread = pow(h2, 0.62);
 
-    switch (family) {
-        case 0: { // Spiral Galaxies (2–8 arms, barred, tight, open, twin-disc!)
-            const float armCounts[10] = { 2, 3, 4, 5, 6, 7, 8, 2, 4, 6 };
-            float arms = armCounts[v];
-            float tight = 2.6 + vf * 0.36;
-            if (h4 < 0.20) {
-                float y = 1.0 - 2.0 * h1;
-                float r = sqrt(max(0.0, 1.0 - y * y));
-                float th = h2 * 2.0 * PI;
-                return float3(cos(th) * r, y, sin(th) * r) * (0.22 * pow(h3, 0.7));
-            }
-            float armIdx = floor(h4 * arms);
-            float baseAngle = (armIdx / arms) * 2.0 * PI;
-            float rad = pow(h1, 0.72) * 1.18;
-            float scatter = (h2 - 0.5) * (0.20 + rad * 0.24);
-            float th = baseAngle + rad * tight + scatter - t * 0.14;
-            float thick = (h3 - 0.5) * (0.18 * exp(-rad * 1.7) + 0.05);
-            float3 p = float3(cos(th) * rad, thick, sin(th) * rad);
-            if (v >= 7u) { // Twin intersecting galactic discs!
-                float signY = (id % 2 == 0) ? 0.55 : -0.55;
-                p = float3(p.x, p.y * cos(signY) - p.z * sin(signY), p.y * sin(signY) + p.z * cos(signY));
-            }
-            return p;
+    switch (mode % 8u) {
+        case 0: { // Silk Aurora Ribbons — undulating luminous curtains drifting gently
+            float u = (h1 - 0.5) * 2.2;
+            float v = (h2 - 0.5) * 1.5;
+            float band = (h4 < 0.5) ? -0.32 : 0.32;
+            float wave = sin(u * 2.6 + t * 0.34 + evo) * 0.36 + cos(v * 2.0 - t * 0.24) * 0.22;
+            float3 p = float3(u, v * 0.72 + wave * 0.45, band + wave + (h3 - 0.5) * 0.38);
+            return p + flowField(p, t, evo) * 0.22;
         }
 
-        case 1: { // 10 Distinct Braided (p, q) Torus Knots!
-            const float pqA[10] = { 2, 2, 2, 3, 3, 3, 4, 4, 5, 5 };
-            const float pqB[10] = { 3, 5, 7, 4, 5, 7, 5, 7, 6, 7 };
-            float pAng = h1 * 2.0 * PI;
-            float rp = pqA[v];
-            float q = pqB[v];
-            float R = 0.66 + 0.30 * cos(q * pAng);
-            float3 spine = float3(R * cos(rp * pAng), 0.36 * sin(q * pAng), R * sin(rp * pAng));
-            float th = h2 * 2.0 * PI;
-            float tubeR = 0.075 + 0.05 * h3;
-            return spine + float3(cos(th) * tubeR, sin(th) * tubeR, sin(th + pAng) * tubeR * 0.6);
+        case 1: { // Breathing Petal Mist — soft symmetrical 4–8 fold airy flower haze
+            float petals = 4.0 + floor(fmod(abs(evo) + modeIdx, 5.0));
+            float r = (0.28 + 0.78 * abs(cos(angle * petals * 0.5 + t * 0.12))) * (0.45 + 0.58 * spread);
+            float z = sin(angle * petals + t * 0.28) * 0.26 + (h3 - 0.5) * 0.32;
+            float3 p = float3(cos(angle) * r, sin(angle) * r, z);
+            return p + flowField(p, t * 0.85, evo) * 0.18;
         }
 
-        case 2: { // Solar Systems (3–8 orbits, binary stars, tilted rings!)
-            uint ringCount = 3u + (v % 6u);
-            bool binary = (v >= 6u);
-            if (h4 < 0.22) {
-                float y = 1.0 - 2.0 * h1;
-                float r = sqrt(max(0.0, 1.0 - y * y));
-                float th = h2 * 2.0 * PI;
-                float3 offset = binary ? float3((id % 2 == 0) ? -0.18 : 0.18, 0.0, 0.0) : float3(0.0);
-                return offset + float3(cos(th) * r, y, sin(th) * r) * ((binary ? 0.13 : 0.20) * pow(h3, 0.5));
-            } else if (h4 < 0.86) {
-                uint ringIdx = uint(h3 * float(ringCount)) % ringCount;
-                float orbitR = 0.32 + float(ringIdx) * (0.86 / float(ringCount)) + (h2 - 0.5) * 0.028;
-                float a = h1 * 2.0 * PI + t * (0.24 / max(0.3, orbitR));
-                float ecc = (v % 2 == 0) ? 1.0 : 0.78;
-                float tilt = (float(ringIdx) - float(ringCount) * 0.5) * 0.10;
-                return float3(cos(a) * orbitR, sin(a) * tilt * orbitR + (h2 - 0.5) * 0.025, sin(a) * orbitR * ecc);
-            } else {
-                uint pIdx = uint(h3 * 4.0) % 4u;
-                float orbitR = 0.44 + float(pIdx) * 0.21;
-                float a = t * (0.24 / orbitR) + float(pIdx) * 1.8 + vf * 0.6;
-                float3 pc = float3(cos(a) * orbitR, 0.0, sin(a) * orbitR);
-                float y = 1.0 - 2.0 * h1;
-                float r = sqrt(max(0.0, 1.0 - y * y));
-                float th = h2 * 2.0 * PI;
-                return pc + float3(cos(th) * r, y, sin(th) * r) * 0.075;
-            }
+        case 2: { // Concentric Wave Interference — soft pulsing harmonic ripples
+            float r = spread * 1.24;
+            float k = 5.5 + 2.0 * sin(evo * 0.3);
+            float y = sin(r * k - t * 1.25) * 0.28 * (1.0 - r * 0.25) + (h3 - 0.5) * 0.18;
+            float3 p = float3(cos(angle) * r, y, sin(angle) * r);
+            return p + flowField(p, t * 0.7, evo) * 0.14;
         }
 
-        case 3: { // Multi-Strand Helices (2, 3, 4 strands, straight & ring-bent!)
-            float strands = 2.0 + float(v % 3u);
-            float twist = (3.5 + float(v % 5u) * 1.1) * PI;
-            if (v >= 7u) { // Closed circular DNA ring!
-                float a = h1 * 2.0 * PI;
-                float sIdx = floor(h4 * strands);
-                float ph = a * (3.0 + vf * 0.3) + (sIdx / strands) * 2.0 * PI + t * 0.22;
-                float R = 0.76 + 0.22 * cos(ph);
-                return float3(R * cos(a), 0.22 * sin(ph), R * sin(a)) + (h2 - 0.5) * 0.04;
-            }
-            if (h4 < 0.20) {
-                float rung = floor(h1 * 18.0) / 18.0;
-                float y = rung * 1.9 - 0.95;
-                float th = rung * twist + t * 0.18;
-                float3 a = float3(cos(th) * 0.54, y, sin(th) * 0.54);
-                float3 b = float3(cos(th + PI) * 0.54, y, sin(th + PI) * 0.54);
-                return mix(a, b, h2) + (h3 - 0.5) * 0.025;
-            }
-            float sIdx = floor(h4 * strands);
-            float strandOff = (sIdx / strands) * 2.0 * PI;
-            float y = h1 * 1.9 - 0.95;
-            float th = h1 * twist + strandOff + t * 0.18;
-            float r = 0.54 + (h2 - 0.5) * 0.06;
-            return float3(cos(th) * r, y + (h3 - 0.5) * 0.04, sin(th) * r);
+        case 3: { // Amorphous Billowing Veil — pure organic 3D mist cloud in slow motion
+            float3 seedPos = float3((h1 - 0.5) * 2.1, (h2 - 0.5) * 1.6, (h3 - 0.5) * 1.8);
+            float3 drift = flowField(seedPos, t * 0.8, evo) * 0.58;
+            return (seedPos + drift) * 0.86;
         }
 
-        case 4: { // Event Horizons (polar jets, double Einstein rings, tilted accretion!)
-            bool jets = (v >= 5u);
-            if (jets && h4 > 0.84) {
-                float dir = (id % 2 == 0) ? 1.0 : -1.0;
-                float jy = dir * (0.28 + h1 * 0.88);
-                float jr = 0.04 + abs(jy) * 0.14 * h2;
-                float jt = h3 * 2.0 * PI;
-                return float3(cos(jt) * jr, jy, sin(jt) * jr);
-            }
-            if (h4 < 0.60) {
-                float rad = 0.40 + pow(h1, 0.80) * 0.80;
-                float th = h2 * 2.0 * PI + (1.0 / max(0.3, rad)) * (0.7 + vf * 0.15) + t * 0.24;
-                float y = (h3 - 0.5) * (0.06 + 0.08 * (rad - 0.40));
-                return float3(cos(th) * rad, y, sin(th) * rad);
-            } else {
-                float th = h1 * 2.0 * PI;
-                float rad = 0.44 + (h2 - 0.5) * 0.09;
-                float tilt = (v % 3 == 0) ? 0.0 : ((id % 2 == 0) ? 0.48 : -0.48);
-                float3 p = float3(cos(th) * rad, sin(th) * rad, (h3 - 0.5) * 0.07);
-                return float3(p.x * cos(tilt) - p.z * sin(tilt), p.y, p.x * sin(tilt) + p.z * cos(tilt));
-            }
+        case 4: { // Tidal Silk Swirls — dual sweeping misty currents crossing gently
+            float dir = (h4 < 0.5) ? 1.0 : -1.0;
+            float r = 0.28 + spread * 0.96;
+            float th = angle + r * 2.8 * dir + t * 0.16 * dir;
+            float y = (h3 - 0.5) * (0.34 + 0.22 * sin(r * 4.0 + t * 0.3));
+            float3 p = float3(cos(th) * r, y + sin(th * 2.0) * 0.18, sin(th) * r);
+            return p + flowField(p, t, evo) * 0.16;
         }
 
-        case 5: { // Fibonacci Lotus Blooms (3–16 petals across 2–5 3D layers!)
-            const float petalSet[10] = { 3, 4, 5, 6, 7, 8, 9, 10, 12, 16 };
-            float petals = petalSet[v];
-            float layers = 2.0 + float(v % 4u);
-            float th = h1 * 2.0 * PI;
-            float layer = floor(h4 * layers) / layers;
-            float r = (0.26 + 0.84 * abs(cos(th * petals * 0.5))) * (0.52 + layer * 0.50) * (0.88 + 0.12 * h2);
-            float z = (layer - 0.35) * 0.58 + sin(th * petals) * 0.12 + (h3 - 0.5) * 0.05;
-            return float3(cos(th) * r, sin(th) * r, z);
+        case 5: { // Symmetrical Horizon Lotus — airy layered ripples opening like mist over water
+            float ring = floor(h4 * 3.0) / 3.0;
+            float lobes = 6.0;
+            float r = (0.36 + ring * 0.74) * (0.76 + 0.24 * cos(angle * lobes + t * 0.22));
+            float y = (ring - 0.3) * 0.42 + sin(r * 5.0 - t * 0.9) * 0.14 + (h3 - 0.5) * 0.16;
+            return float3(cos(angle) * r, y, sin(angle) * r) + flowField(float3(r, y, angle), t * 0.5, evo) * 0.12;
         }
 
-        case 6: { // 10 Distinct 3D Lissajous Harmonic Cages!
-            const float3 freqs[10] = {
-                float3(2,3,4), float3(3,4,5), float3(3,5,7), float3(4,5,6), float3(5,6,7),
-                float3(2,5,7), float3(3,4,7), float3(4,7,9), float3(5,7,8), float3(2,3,7)
-            };
-            float3 f = freqs[v];
-            float p = h1 * 2.0 * PI * 3.0;
-            float3 core = float3(
-                sin(f.x * p + t * 0.12) * 0.88,
-                sin(f.y * p + 1.1) * 0.86,
-                sin(f.z * p + 0.6 + evo * 0.2) * 0.72
-            );
-            return core + float3(h2 - 0.5, h3 - 0.5, h4 - 0.5) * 0.065;
+        case 6: { // Pulsing Wind Currents — sweeping horizontal ribbons of soft light
+            float y = (h2 - 0.5) * 1.45;
+            float x = (h1 - 0.5) * 2.2;
+            float z = sin(x * 2.4 + t * 0.38 + y * 1.6) * 0.42 + (h3 - 0.5) * 0.44;
+            float waveY = y + cos(x * 1.8 - t * 0.28 + evo) * 0.22;
+            return float3(x, waveY, z) + flowField(float3(x, y, z), t * 0.65, evo) * 0.18;
         }
 
-        case 7: { // Supernova Nested Shells & Bipolar Nebulae!
-            uint shells = 2u + (v % 4u);
-            float sIdx = floor(h4 * float(shells));
-            float shell = 0.32 + (sIdx / max(1.0, float(shells - 1u))) * 0.78;
+        default: { // Drifting Luminous Shell — wide breathable airy nebula halo
             float y = 1.0 - 2.0 * h1;
-            float r = sqrt(max(0.0, 1.0 - y * y));
-            float th = di * GOLDEN * 0.5 + t * 0.06;
-            float stretch = (v >= 6u) ? (1.0 + 0.55 * y * y) : 1.0;
-            float3 p = float3(cos(th) * r * stretch, y * (v >= 6u ? 1.15 : 1.0), sin(th) * r * stretch) * (shell + (h2 - 0.5) * 0.05);
-            return p + softFlow(p, t, evo) * 0.06;
-        }
-
-        case 8: { // Star Knots (3–12 lobes!)
-            float lobes = 1.5 + vf * 0.5;
-            float p = h1 * 2.0 * PI * 2.0;
-            float r = (1.85 + cos(lobes * p)) * 0.35;
-            float3 spine = float3(r * cos(p), sin(lobes * p) * 0.44, r * sin(p));
-            return spine + float3(h2 - 0.5, h3 - 0.5, h4 - 0.5) * 0.09;
-        }
-
-        case 9: { // Hyperboloid Wormhole Vortices (narrow, wide, double-ruled, goblet!)
-            float y = h1 * 1.9 - 0.95;
-            float waist = 0.14 + float(v % 4u) * 0.10;
-            float flare = 0.60 + float(v % 3u) * 0.22;
-            float r = waist + pow(abs(y), 0.9 + float(v % 2u) * 0.4) * flare;
-            float twist = (v >= 5u) ? -3.8 : 3.8;
-            float th = h2 * 2.0 * PI + y * twist + t * 0.16;
-            return float3(cos(th) * r, y, sin(th) * r) + (h3 - 0.5) * 0.035;
-        }
-
-        case 10: { // 10 Distinct 3D Rose Harmonic Curves (k = n/d)!
-            const float ks[10] = { 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 1.5, 2.5, 3.5, 7.0 / 3.0 };
-            float k = ks[v];
-            float th = h1 * 2.0 * PI * ((v >= 6u) ? 3.0 : 1.0);
-            float r = (0.16 + 0.94 * abs(sin(k * th))) * (0.76 + 0.24 * h2);
-            float z = sin(k * th * 2.0) * 0.34 + (h3 - 0.5) * 0.07;
-            return float3(cos(th) * r, sin(th) * r, z);
-        }
-
-        default: { // 10 Chladni / Standing Wave Cymatic Oceans!
-            float gx = (h1 - 0.5) * 2.15;
-            float gz = (h2 - 0.5) * 2.15;
-            float d = sqrt(gx * gx + gz * gz);
-            float freq = 5.0 + float(v % 5u) * 2.0;
-            float gy;
-            if (v < 5u) {
-                gy = sin(d * freq - t * 1.1) * 0.26 * exp(-d * 0.32);
-            } else {
-                float m = 2.0 + float(v - 5u);
-                float n = 3.0 + float((v - 5u) % 3u);
-                gy = (sin(m * PI * gx * 0.5) * sin(n * PI * gz * 0.5) - cos(n * PI * gx * 0.5) * cos(m * PI * gz * 0.5)) * 0.22;
-            }
-            return float3(gx, gy, gz) + (h3 - 0.5) * 0.03;
+            float rad = sqrt(max(0.0, 1.0 - y * y));
+            float th = h2 * 2.0 * PI + t * 0.08;
+            float shell = 0.62 + 0.56 * h3;
+            float3 p = float3(cos(th) * rad, y * 0.86, sin(th) * rad) * shell;
+            return p + flowField(p, t * 0.75, evo) * 0.24;
         }
     }
 }
@@ -301,54 +172,54 @@ kernel void updateParticles(
     float h3 = hash11(di * 4.19);
     float h4 = hash11(di * 6.37);
 
-    float3 targetA = sampleSculpture120(uni.formA % 120u, id, h1, h2, h3, h4, uni.time, uni.evolution);
+    float3 targetA = sampleAbstractFlow(uni.formA % 8u, id, h1, h2, h3, h4, uni.time, uni.evolution);
     float3 targetB = (uni.morphBlend > 0.0001)
-        ? sampleSculpture120(uni.formB % 120u, id, h1, h2, h3, h4, uni.time, uni.evolution)
+        ? sampleAbstractFlow(uni.formB % 8u, id, h1, h2, h3, h4, uni.time, uni.evolution)
         : targetA;
-    float3 cosmicTarget = mix(targetA, targetB, uni.morphBlend);
+    float3 organicTarget = mix(targetA, targetB, uni.morphBlend);
     float3 target = (uni.digitMorph > 0.0001)
-        ? mix(cosmicTarget, digitTargets[id].xyz, uni.digitMorph)
-        : cosmicTarget;
+        ? mix(organicTarget, digitTargets[id].xyz, uni.digitMorph)
+        : organicTarget;
 
-    float k = min(1.0, uni.dt * 4.2);
+    // Gentle silky fluid glide
+    float k = min(1.0, uni.dt * 2.2);
     p.pos.xyz += (target - p.pos.xyz) * k;
 
+    // Screen-space projection for dreamy finger-hold vortex
     float w = uni.resolution.x;
     float h = uni.resolution.y;
     float baseScale = min(w, h) * 0.42;
-    float2 center = float2(w * 0.5, h * 0.44);
+    float2 center = float2(w * 0.5, h * 0.40);
 
-    float breathRadius = mix(0.70 + uni.fill * 0.42, 0.96, uni.digitMorph);
-    float rotY = uni.rotY;
-    float rotX = uni.rotX;
-    float cosY = cos(rotY), sinY = sin(rotY);
-    float cosX = cos(rotX), sinX = sin(rotX);
+    // Wide, airy, never-compressed breathing range (0.76 -> 1.24)
+    float breathRadius = mix(0.76 + uni.fill * 0.48, 0.96, uni.digitMorph);
+    float cosY = cos(uni.rotY), sinY = sin(uni.rotY);
+    float cosX = cos(uni.rotX), sinX = sin(uni.rotX);
 
     float layer = p.offset.z;
-    float layerScale = mix((layer < 2.5) ? 1.0 : 1.14, 1.0, uni.digitMorph);
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.18, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
     float x1 = v.x * cosY + v.z * sinY;
     float z1 = -v.x * sinY + v.z * cosY;
     float y2 = v.y * cosX - z1 * sinX;
     float z2 = v.y * sinX + z1 * cosX;
-    float closeZ = mix(2.22, 1.84, uni.fill);
-    float persp = 1.0 / max(0.36, closeZ - z2 * 0.46);
+    float persp = 1.0 / max(0.42, 2.25 - z2 * 0.44);
     float2 screenPos = center + float2(x1, y2) * baseScale * 1.92 * persp + p.offset.xy;
 
-    float swishSpring = (uni.isTouching != 0) ? 0.26 : 1.15;
+    float swishSpring = (uni.isTouching != 0) ? 0.24 : 1.05;
     float damping = exp(((uni.isTouching != 0) ? -2.0 : -3.0) * uni.dt);
 
     if (uni.isTouching != 0) {
         float2 diff = screenPos - uni.touchPos;
         float distSq = dot(diff, diff);
-        float rad = 152.0;
+        float rad = 160.0;
         if (distSq < rad * rad) {
             float dist = max(8.0, sqrt(distSq));
             float falloff = 1.0 - (dist / rad);
-            float push = falloff * falloff * 1750.0 * uni.dt;
+            float push = falloff * falloff * 1700.0 * uni.dt;
             float2 dir = diff / dist;
             float2 tangent = float2(-dir.y, dir.x);
-            p.offsetVel.xy += dir * push + tangent * (push * 0.42) + uni.touchVel * (falloff * 0.42);
+            p.offsetVel.xy += dir * push + tangent * (push * 0.48) + uni.touchVel * (falloff * 0.42);
         }
     }
 
@@ -359,6 +230,7 @@ kernel void updateParticles(
     particles[id] = p;
 }
 
+// Primary luminous abstract field
 vertex VertexOut vertexParticles(
     device const Particle* particles [[buffer(0)]],
     constant Uniforms& uni [[buffer(1)]],
@@ -370,16 +242,14 @@ vertex VertexOut vertexParticles(
     float w = uni.resolution.x;
     float h = uni.resolution.y;
     float baseScale = min(w, h) * 0.42;
-    float2 center = float2(w * 0.5, h * 0.44);
+    float2 center = float2(w * 0.5, h * 0.40);
 
-    float breathRadius = mix(0.70 + uni.fill * 0.42, 0.96, uni.digitMorph);
-    float rotY = uni.rotY;
-    float rotX = uni.rotX;
-    float cosY = cos(rotY), sinY = sin(rotY);
-    float cosX = cos(rotX), sinX = sin(rotX);
+    float breathRadius = mix(0.76 + uni.fill * 0.48, 0.96, uni.digitMorph);
+    float cosY = cos(uni.rotY), sinY = sin(uni.rotY);
+    float cosX = cos(uni.rotX), sinX = sin(uni.rotX);
 
     float layer = p.offset.z;
-    float layerScale = mix((layer < 2.5) ? 1.0 : 1.14, 1.0, uni.digitMorph);
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.18, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
 
     float x1 = v.x * cosY + v.z * sinY;
@@ -387,8 +257,7 @@ vertex VertexOut vertexParticles(
     float y2 = v.y * cosX - z1 * sinX;
     float z2 = v.y * sinX + z1 * cosX;
 
-    float closeZ = mix(2.22, 1.84, uni.fill);
-    float persp = 1.0 / max(0.36, closeZ - z2 * 0.46);
+    float persp = 1.0 / max(0.42, 2.25 - z2 * 0.44);
     float2 screenPt = center + float2(x1, y2) * baseScale * 1.92 * persp + p.offset.xy;
 
     float2 ndc = float2(
@@ -397,23 +266,78 @@ vertex VertexOut vertexParticles(
     );
 
     float depth = clamp((z2 + 1.3) / 2.6, 0.0, 1.0);
-    float radial = clamp(length(p.pos.xyz) * 0.44, 0.0, 1.0);
-    float3 col = paletteColor(uni.huePhase + radial * 0.28 + p.pos.w * 0.08 + uni.fill * 0.06);
-    if (id % 8 == 0) {
-        col = mix(col, float3(1.0), 0.85);
-    }
+    float radial = clamp(length(p.pos.xyz) * 0.46, 0.0, 1.0);
+    float3 col = paletteColor(uni.huePhase + radial * 0.30 + p.pos.w * 0.12 + uni.fill * 0.05);
+
+    // Dynamic anti-burnout scaling: gentler alpha when compressed small so colors NEVER blow out white!
+    float antiBurnout = mix(0.58, 1.0, uni.fill);
 
     float ptSize = (layer < 2.5)
-        ? (4.4 + depth * 6.8) * (0.90 + uni.fill * 0.42)
-        : (9.5 + depth * 14.0);
+        ? (4.2 + depth * 6.5) * (0.86 + uni.fill * 0.34)
+        : (10.5 + depth * 15.0);
 
     float alpha = (layer < 2.5)
-        ? (0.28 + depth * 0.42) * (0.76 + uni.fill * 0.24)
-        : (0.045 + depth * 0.075);
+        ? (0.065 + depth * 0.115) * antiBurnout
+        : (0.018 + depth * 0.028) * antiBurnout;
 
     out.position = float4(ndc, 0.0, 1.0);
     out.pointSize = ptSize;
     out.color = float4(col, alpha);
+    return out;
+}
+
+// Subtle shimmering reflection pass cast across the dark water / landscape beneath!
+vertex VertexOut vertexReflection(
+    device const Particle* particles [[buffer(0)]],
+    constant Uniforms& uni [[buffer(1)]],
+    uint id [[vertex_id]]
+) {
+    VertexOut out;
+    // Use 1/4 of particles for a soft gossamer reflection
+    if (id % 4u != 0u || uni.digitMorph > 0.4) {
+        out.position = float4(2.0, 2.0, 0.0, 1.0);
+        out.pointSize = 0.0;
+        out.color = float4(0.0);
+        return out;
+    }
+
+    Particle p = particles[id];
+    float w = uni.resolution.x;
+    float h = uni.resolution.y;
+    float baseScale = min(w, h) * 0.42;
+    float2 center = float2(w * 0.5, h * 0.40);
+
+    float breathRadius = 0.76 + uni.fill * 0.48;
+    float cosY = cos(uni.rotY), sinY = sin(uni.rotY);
+    float cosX = cos(uni.rotX), sinX = sin(uni.rotX);
+
+    float3 v = p.pos.xyz * breathRadius;
+    float x1 = v.x * cosY + v.z * sinY;
+    float z1 = -v.x * sinY + v.z * cosY;
+    float y2 = v.y * cosX - z1 * sinX;
+    float z2 = v.y * sinX + z1 * cosX;
+
+    float persp = 1.0 / max(0.42, 2.25 - z2 * 0.44);
+    float2 screenPt = center + float2(x1, y2) * baseScale * 1.92 * persp + p.offset.xy;
+
+    // Mirror softly below the horizon line (h * 0.60) with water-ripple shimmer!
+    float horizonY = h * 0.62;
+    float mirroredY = horizonY + (horizonY - screenPt.y) * 0.42 + 22.0;
+    float rippleX = sin(mirroredY * 0.14 - uni.time * 1.6 + p.pos.w * 6.0) * (6.0 + (mirroredY - horizonY) * 0.05);
+
+    float2 refPt = float2(screenPt.x + rippleX, mirroredY);
+    float2 ndc = float2(
+        (refPt.x / w) * 2.0 - 1.0,
+        1.0 - (refPt.y / h) * 2.0
+    );
+
+    float fadeBelow = clamp(1.0 - (mirroredY - horizonY) / (h * 0.40), 0.0, 1.0);
+    float radial = clamp(length(p.pos.xyz) * 0.46, 0.0, 1.0);
+    float3 col = paletteColor(uni.huePhase + radial * 0.30 + p.pos.w * 0.10);
+
+    out.position = float4(ndc, 0.0, 1.0);
+    out.pointSize = 11.0 + (1.0 - fadeBelow) * 14.0;
+    out.color = float4(col, 0.042 * fadeBelow * (1.0 - uni.digitMorph));
     return out;
 }
 
@@ -425,8 +349,7 @@ fragment float4 fragmentParticles(
     float r2 = dot(uv, uv);
     if (r2 > 1.0) discard_fragment();
 
-    float glow = exp(-r2 * 3.8);
-    float core = exp(-r2 * 16.0) * 0.85;
-    float intensity = glow + core;
-    return float4(in.color.rgb * intensity, in.color.a * glow);
+    // Silky Gaussian bokeh (no harsh blown-out white center!)
+    float glow = exp(-r2 * 4.2);
+    return float4(in.color.rgb * glow, in.color.a * glow);
 }

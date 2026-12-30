@@ -68,10 +68,11 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
     let commandQueue: MTLCommandQueue
     let computePipeline: MTLComputePipelineState
     let renderPipeline: MTLRenderPipelineState
+    let reflectionPipeline: MTLRenderPipelineState
     let particleBuffer: MTLBuffer
     let digitTargetBuffer: MTLBuffer
 
-    let particleCount: Int = 60_000
+    let particleCount: Int = 40_000
 
     // Live inputs updated from SwiftUI
     var breathScale: CGFloat = 0.78
@@ -91,8 +92,8 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
     private var accumulatedRotY: Float = 0
     private var currentRotX: Float = 0.26
 
-    // True non-repeating shuffled deck of 120 genuinely distinct parametric sculptures!
-    private var chapterDeck: [Int] = Array(0..<120).shuffled()
+    // Smooth abstract flow deck (8 luminous non-object wave/silk fields, never repeats!)
+    private var chapterDeck: [Int] = Array(0..<8).shuffled()
     private var deckPosition: Int = 0
     private var epochCount: Int = 0
     private var lastChapterRawIdx: Int = 0
@@ -108,6 +109,7 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
               let library = dev.makeDefaultLibrary(),
               let updateFunc = library.makeFunction(name: "updateParticles"),
               let vertFunc = library.makeFunction(name: "vertexParticles"),
+              let reflectFunc = library.makeFunction(name: "vertexReflection"),
               let fragFunc = library.makeFunction(name: "fragmentParticles") else {
             return nil
         }
@@ -132,6 +134,9 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
             desc.colorAttachments[0].destinationAlphaBlendFactor = .one
 
             self.renderPipeline = try dev.makeRenderPipelineState(descriptor: desc)
+
+            desc.vertexFunction = reflectFunc
+            self.reflectionPipeline = try dev.makeRenderPipelineState(descriptor: desc)
         } catch {
             return nil
         }
@@ -248,7 +253,7 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
         morphClock += Double(dt) / 18.0
         huePhase += dt * 0.055
 
-        let chapterCount = 120
+        let chapterCount = 8
         let cyclePos = morphClock
         let rawIdx = Int(floor(cyclePos))
         if rawIdx != lastChapterRawIdx {
@@ -344,6 +349,13 @@ final class MetalPointCloudRenderer: NSObject, MTKViewDelegate {
         rpd.colorAttachments[0].storeAction = .store
 
         if let renderEncoder = cmdBuffer.makeRenderCommandEncoder(descriptor: rpd) {
+            // Subtle shimmering landscape/water reflection pass beneath the cloud
+            renderEncoder.setRenderPipelineState(reflectionPipeline)
+            renderEncoder.setVertexBuffer(particleBuffer, offset: 0, index: 0)
+            renderEncoder.setVertexBytes(&uniforms, length: MemoryLayout<MetalUniforms>.stride, index: 1)
+            renderEncoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: particleCount)
+
+            // Primary luminous abstract field
             renderEncoder.setRenderPipelineState(renderPipeline)
             renderEncoder.setVertexBuffer(particleBuffer, offset: 0, index: 0)
             renderEncoder.setVertexBytes(&uniforms, length: MemoryLayout<MetalUniforms>.stride, index: 1)
