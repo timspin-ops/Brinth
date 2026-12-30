@@ -8,13 +8,39 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          set -euo pipefail
+          if command -v xcodegen >/dev/null 2>&1; then
+            xcodegen --version
+            exit 0
+          fi
+          if [ "$(uname -m)" = "arm64" ]; then
+            brew install xcodegen
+          else
+            TMP_DIR="$(mktemp -d)"
+            trap 'rm -rf "$TMP_DIR"' EXIT
+            curl -fSL --retry 5 --retry-delay 2 --retry-all-errors \
+              https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip \
+              -o "$TMP_DIR/xcodegen.zip"
+            unzip -qo "$TMP_DIR/xcodegen.zip" -d "$TMP_DIR/extracted"
+            XCG_BIN="$(find "$TMP_DIR/extracted" -type f -path '*/bin/xcodegen' -print | sed -n '1p')"
+            if [ -z "$XCG_BIN" ]; then
+              echo "::error::Could not find bin/xcodegen inside xcodegen.zip"
+              exit 1
+            fi
+            XCG_ROOT="$(dirname "$(dirname "$XCG_BIN")")"
+            chmod +x "$XCG_BIN"
+            mkdir -p "$HOME/.local/xcodegen"
+            cp -R "$XCG_ROOT/." "$HOME/.local/xcodegen/"
+            echo "$HOME/.local/xcodegen/bin" >> "$GITHUB_PATH"
+            "$HOME/.local/xcodegen/bin/xcodegen" --version
+          fi
 
       - name: Generate Xcode project
         run: |
