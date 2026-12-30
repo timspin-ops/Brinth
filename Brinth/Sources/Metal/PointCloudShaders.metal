@@ -191,14 +191,17 @@ kernel void updateParticles(
     float baseScale = min(w, h) * 0.42;
     float2 center = float2(w * 0.5, h * 0.40);
 
-    // Wide, airy, never-compressed breathing range (0.76 -> 1.24)
-    float breathRadius = mix(0.76 + uni.fill * 0.48, 0.96, uni.digitMorph);
+    // Always keep the sculpture close-up & intimate so no transition is lost in the distance!
+    // Breath drives wave amplitude, curl bloom, color warmth & glow intensity.
+    float breathRadius = mix(0.94 + uni.fill * 0.18, 0.96, uni.digitMorph);
     float cosY = cos(uni.rotY), sinY = sin(uni.rotY);
     float cosX = cos(uni.rotX), sinX = sin(uni.rotX);
 
     float layer = p.offset.z;
-    float layerScale = mix((layer < 2.5) ? 1.0 : 1.18, 1.0, uni.digitMorph);
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.16, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
+    // Direct close-up flow/wave swell driven by breath!
+    v += flowField(p.pos.xyz * 1.4, uni.time * 0.75, uni.evolution) * (0.04 + 0.18 * uni.fill) * (1.0 - uni.digitMorph);
     float x1 = v.x * cosY + v.z * sinY;
     float z1 = -v.x * sinY + v.z * cosY;
     float y2 = v.y * cosX - z1 * sinX;
@@ -244,20 +247,21 @@ vertex VertexOut vertexParticles(
     float baseScale = min(w, h) * 0.42;
     float2 center = float2(w * 0.5, h * 0.40);
 
-    float breathRadius = mix(0.76 + uni.fill * 0.48, 0.96, uni.digitMorph);
+    float breathRadius = mix(0.94 + uni.fill * 0.18, 0.96, uni.digitMorph);
     float cosY = cos(uni.rotY), sinY = sin(uni.rotY);
     float cosX = cos(uni.rotX), sinX = sin(uni.rotX);
 
     float layer = p.offset.z;
-    float layerScale = mix((layer < 2.5) ? 1.0 : 1.18, 1.0, uni.digitMorph);
+    float layerScale = mix((layer < 2.5) ? 1.0 : 1.16, 1.0, uni.digitMorph);
     float3 v = p.pos.xyz * layerScale * breathRadius;
+    v += flowField(p.pos.xyz * 1.4, uni.time * 0.75, uni.evolution) * (0.04 + 0.18 * uni.fill) * (1.0 - uni.digitMorph);
 
     float x1 = v.x * cosY + v.z * sinY;
     float z1 = -v.x * sinY + v.z * cosY;
     float y2 = v.y * cosX - z1 * sinX;
     float z2 = v.y * sinX + z1 * cosX;
 
-    float persp = 1.0 / max(0.42, 2.25 - z2 * 0.44);
+    float persp = 1.0 / max(0.42, 2.08 - z2 * 0.44);
     float2 screenPt = center + float2(x1, y2) * baseScale * 1.92 * persp + p.offset.xy;
 
     float2 ndc = float2(
@@ -267,18 +271,21 @@ vertex VertexOut vertexParticles(
 
     float depth = clamp((z2 + 1.3) / 2.6, 0.0, 1.0);
     float radial = clamp(length(p.pos.xyz) * 0.46, 0.0, 1.0);
-    float3 col = paletteColor(uni.huePhase + radial * 0.30 + p.pos.w * 0.12 + uni.fill * 0.05);
+    float3 col = paletteColor(uni.huePhase + radial * 0.30 + p.pos.w * 0.12 + uni.fill * 0.08);
+    if (id % 10 == 0) {
+        col = mix(col, float3(1.0), 0.55);
+    }
 
-    // Dynamic anti-burnout scaling: gentler alpha when compressed small so colors NEVER blow out white!
-    float antiBurnout = mix(0.58, 1.0, uni.fill);
+    // Goldilocks brightness: vividly visible without blowing out to solid white!
+    float breathBrightness = 0.62 + 0.58 * uni.fill;
 
     float ptSize = (layer < 2.5)
-        ? (4.2 + depth * 6.5) * (0.86 + uni.fill * 0.34)
+        ? (4.4 + depth * 6.8) * (0.90 + uni.fill * 0.32)
         : (10.5 + depth * 15.0);
 
     float alpha = (layer < 2.5)
-        ? (0.065 + depth * 0.115) * antiBurnout
-        : (0.018 + depth * 0.028) * antiBurnout;
+        ? (0.14 + depth * 0.22) * breathBrightness
+        : (0.032 + depth * 0.048) * breathBrightness;
 
     out.position = float4(ndc, 0.0, 1.0);
     out.pointSize = ptSize;
@@ -336,8 +343,8 @@ vertex VertexOut vertexReflection(
     float3 col = paletteColor(uni.huePhase + radial * 0.30 + p.pos.w * 0.10);
 
     out.position = float4(ndc, 0.0, 1.0);
-    out.pointSize = 11.0 + (1.0 - fadeBelow) * 14.0;
-    out.color = float4(col, 0.042 * fadeBelow * (1.0 - uni.digitMorph));
+    out.pointSize = 12.0 + (1.0 - fadeBelow) * 14.0;
+    out.color = float4(col, 0.085 * fadeBelow * (1.0 - uni.digitMorph));
     return out;
 }
 
